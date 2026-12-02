@@ -1,0 +1,578 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BusinessType {
+  FNB
+  RETAIL
+  SERVICE
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  GRACE
+  LOCKED
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  CASHIER
+}
+
+enum OtpPurpose {
+  REGISTER
+  LOGIN
+  RESET_PASSWORD
+}
+
+// Konvensi: id UUID v7, tenant_id di setiap tabel bisnis, soft delete, version naik tiap update.
+
+model Tenant {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  name               String
+  businessType       BusinessType       @map("business_type")
+  subscriptionStatus SubscriptionStatus @default(TRIAL) @map("subscription_status")
+  trialEndsAt        DateTime           @map("trial_ends_at")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  deletedAt          DateTime?          @map("deleted_at")
+  version            Int                @default(1)
+
+  outlets               Outlet[]
+  users                 User[]
+  outletRoles           UserOutletRole[]
+  devices               Device[]
+  refreshTokens         RefreshToken[]
+  categories            Category[]
+  products              Product[]
+  variants              Variant[]
+  modifierGroups        ModifierGroup[]
+  modifierOptions       ModifierOption[]
+  productModifierGroups ProductModifierGroup[]
+  outletPrices          OutletPrice[]
+  shifts                Shift[]
+  cashMovements         CashMovement[]
+  orders                Order[]
+  orderItems            OrderItem[]
+  orderItemModifiers    OrderItemModifier[]
+  payments              Payment[]
+  syncEvents            SyncEvent[]
+
+  @@map("tenant")
+}
+
+model Outlet {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  code      String
+  name      String
+  address   String?
+  phone     String?
+  timezone  String    @default("Asia/Jakarta")
+  // Pajak, service charge, struk: { taxPercent, taxInclusive, servicePercent, receiptFooter, ... }
+  settings  Json      @default("{}")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version   Int       @default(1)
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id])
+  userRoles    UserOutletRole[]
+  devices      Device[]
+  outletPrices OutletPrice[]
+  shifts       Shift[]
+  orders       Order[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, changeSeq])
+  @@map("outlet")
+}
+
+model User {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  name         String
+  email        String?   @unique
+  phone        String?   @unique
+  passwordHash String?   @map("password_hash")
+  pinHash      String?   @map("pin_hash")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version      Int       @default(1)
+
+  tenant        Tenant           @relation(fields: [tenantId], references: [id])
+  outletRoles   UserOutletRole[]
+  refreshTokens RefreshToken[]
+
+  @@index([tenantId])
+  @@index([tenantId, changeSeq])
+  @@map("user")
+}
+
+model UserOutletRole {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  outletId  String    @map("outlet_id") @db.Uuid
+  role      Role
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version   Int       @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+  outlet Outlet @relation(fields: [outletId], references: [id])
+
+  @@unique([userId, outletId])
+  @@index([tenantId])
+  @@index([tenantId, changeSeq])
+  @@map("user_outlet_role")
+}
+
+model Device {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  outletId   String    @map("outlet_id") @db.Uuid
+  name       String
+  code       String
+  lastSeenAt DateTime? @map("last_seen_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+  version    Int       @default(1)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  outlet        Outlet         @relation(fields: [outletId], references: [id])
+  refreshTokens RefreshToken[]
+  shifts        Shift[]
+  orders        Order[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("device")
+}
+
+// Token disimpan sebagai hash SHA-256. Satu `familyId` per sesi login;
+// token yang sudah dirotasi lalu dipakai lagi = indikasi pencurian, seluruh keluarga dicabut.
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  deviceId  String?   @map("device_id") @db.Uuid
+  familyId  String    @map("family_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  user   User    @relation(fields: [userId], references: [id])
+  device Device? @relation(fields: [deviceId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_token")
+}
+
+// Dipakai sebelum tenant ada (registrasi), jadi tanpa tenant_id dan tanpa RLS.
+model OtpCode {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  target     String
+  purpose    OtpPurpose
+  codeHash   String     @map("code_hash")
+  attempts   Int        @default(0)
+  expiresAt  DateTime   @map("expires_at")
+  consumedAt DateTime?  @map("consumed_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  @@index([target, purpose])
+  @@map("otp_code")
+}
+
+// ---------------- Katalog (Tahap 2) ----------------
+// Uang = integer rupiah (BigInt). SKU/barcode unik per tenant lewat partial index (lihat migrasi).
+
+model Category {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  name      String
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version   Int       @default(1)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  products Product[]
+
+  @@index([tenantId])
+  @@index([tenantId, changeSeq])
+  @@map("category")
+}
+
+model Product {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  categoryId  String?   @map("category_id") @db.Uuid
+  name        String
+  description String?
+  sku         String?
+  barcode     String?
+  price       BigInt
+  cost        BigInt    @default(0)
+  imageUrl    String?   @map("image_url")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version     Int       @default(1)
+
+  tenant         Tenant                 @relation(fields: [tenantId], references: [id])
+  category       Category?              @relation(fields: [categoryId], references: [id])
+  variants       Variant[]
+  modifierGroups ProductModifierGroup[]
+  outletPrices   OutletPrice[]
+
+  @@index([tenantId])
+  @@index([tenantId, categoryId])
+  @@index([tenantId, changeSeq])
+  @@map("product")
+}
+
+model Variant {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  productId String    @map("product_id") @db.Uuid
+  name      String
+  sku       String?
+  barcode   String?
+  price     BigInt
+  cost      BigInt?
+  isActive  Boolean   @default(true) @map("is_active")
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version   Int       @default(1)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  product      Product       @relation(fields: [productId], references: [id])
+  outletPrices OutletPrice[]
+
+  @@index([tenantId])
+  @@index([productId])
+  @@index([tenantId, changeSeq])
+  @@map("variant")
+}
+
+model ModifierGroup {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  name      String
+  required  Boolean   @default(false)
+  minSelect Int       @default(0) @map("min_select")
+  maxSelect Int       @default(1) @map("max_select")
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version   Int       @default(1)
+
+  tenant   Tenant                 @relation(fields: [tenantId], references: [id])
+  options  ModifierOption[]
+  products ProductModifierGroup[]
+
+  @@index([tenantId])
+  @@index([tenantId, changeSeq])
+  @@map("modifier_group")
+}
+
+model ModifierOption {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  groupId    String    @map("group_id") @db.Uuid
+  name       String
+  priceDelta BigInt    @default(0) @map("price_delta")
+  isActive   Boolean   @default(true) @map("is_active")
+  sortOrder  Int       @default(0) @map("sort_order")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version    Int       @default(1)
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id])
+  group  ModifierGroup @relation(fields: [groupId], references: [id])
+
+  @@index([tenantId])
+  @@index([groupId])
+  @@index([tenantId, changeSeq])
+  @@map("modifier_option")
+}
+
+model ProductModifierGroup {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  productId String    @map("product_id") @db.Uuid
+  groupId   String    @map("group_id") @db.Uuid
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version   Int       @default(1)
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id])
+  product Product       @relation(fields: [productId], references: [id])
+  group   ModifierGroup @relation(fields: [groupId], references: [id])
+
+  @@index([tenantId])
+  @@index([productId])
+  @@index([tenantId, changeSeq])
+  @@map("product_modifier_group")
+}
+
+// Harga/ketersediaan per outlet. price null = pakai harga produk/varian. variantId null = baris tingkat produk.
+model OutletPrice {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  outletId    String    @map("outlet_id") @db.Uuid
+  productId   String    @map("product_id") @db.Uuid
+  variantId   String?   @map("variant_id") @db.Uuid
+  price       BigInt?
+  isAvailable Boolean   @default(true) @map("is_available")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  changeSeq BigInt @default(0) @map("change_seq")
+  version     Int       @default(1)
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  outlet  Outlet   @relation(fields: [outletId], references: [id])
+  product Product  @relation(fields: [productId], references: [id])
+  variant Variant? @relation(fields: [variantId], references: [id])
+
+  @@index([tenantId])
+  @@index([productId])
+  @@index([tenantId, changeSeq])
+  @@map("outlet_price")
+}
+
+
+// ---------------- Sinkron & transaksi (Tahap 3) ----------------
+// Id dibuat perangkat (UUID v7). Uang = integer rupiah. Order/pembayaran adalah snapshot dari perangkat.
+
+enum CashMovementType {
+  IN
+  OUT
+}
+
+enum OrderStatus {
+  COMPLETED
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  QRIS
+  CARD
+  OTHER
+}
+
+enum SyncEventStatus {
+  ACCEPTED
+  REJECTED
+}
+
+model Shift {
+  id          String    @id @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  outletId    String    @map("outlet_id") @db.Uuid
+  deviceId    String    @map("device_id") @db.Uuid
+  openedById  String    @map("opened_by_id") @db.Uuid
+  closedById  String?   @map("closed_by_id") @db.Uuid
+  openedAt    DateTime  @map("opened_at")
+  closedAt    DateTime? @map("closed_at")
+  openingCash BigInt    @default(0) @map("opening_cash")
+  closingCash BigInt?   @map("closing_cash")
+  note        String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  version     Int       @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  outlet Outlet @relation(fields: [outletId], references: [id])
+  device Device @relation(fields: [deviceId], references: [id])
+
+  @@index([tenantId, outletId, openedAt])
+  @@map("shift")
+}
+
+// shiftId sengaja tanpa FK: event dari perangkat boleh tiba tidak berurutan.
+model CashMovement {
+  id         String           @id @db.Uuid
+  tenantId   String           @map("tenant_id") @db.Uuid
+  outletId   String           @map("outlet_id") @db.Uuid
+  shiftId    String           @map("shift_id") @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  type       CashMovementType
+  amount     BigInt
+  reason     String
+  occurredAt DateTime         @map("occurred_at")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+  deletedAt  DateTime?        @map("deleted_at")
+  version    Int              @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, shiftId])
+  @@map("cash_movement")
+}
+
+model Order {
+  id            String      @id @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  outletId      String      @map("outlet_id") @db.Uuid
+  deviceId      String      @map("device_id") @db.Uuid
+  shiftId       String?     @map("shift_id") @db.Uuid
+  cashierId     String      @map("cashier_id") @db.Uuid
+  receiptNo     String      @map("receipt_no")
+  status        OrderStatus @default(COMPLETED)
+  subtotal      BigInt
+  discountTotal BigInt      @default(0) @map("discount_total")
+  taxTotal      BigInt      @default(0) @map("tax_total")
+  taxInclusive  Boolean     @default(false) @map("tax_inclusive")
+  serviceTotal  BigInt      @default(0) @map("service_total")
+  roundingTotal BigInt      @default(0) @map("rounding_total")
+  total         BigInt
+  note          String?
+  occurredAt    DateTime    @map("occurred_at")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  deletedAt     DateTime?   @map("deleted_at")
+  version       Int         @default(1)
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id])
+  outlet   Outlet      @relation(fields: [outletId], references: [id])
+  device   Device      @relation(fields: [deviceId], references: [id])
+  items    OrderItem[]
+  payments Payment[]
+
+  @@unique([tenantId, receiptNo])
+  @@index([tenantId, outletId, occurredAt])
+  @@index([tenantId, shiftId])
+  @@map("order")
+}
+
+model OrderItem {
+  id          String    @id @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  orderId     String    @map("order_id") @db.Uuid
+  productId   String    @map("product_id") @db.Uuid
+  variantId   String?   @map("variant_id") @db.Uuid
+  name        String
+  variantName String?   @map("variant_name")
+  unitPrice   BigInt    @map("unit_price")
+  qty         Int
+  discount    BigInt    @default(0)
+  lineTotal   BigInt    @map("line_total")
+  note        String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  version     Int       @default(1)
+
+  tenant    Tenant              @relation(fields: [tenantId], references: [id])
+  order     Order               @relation(fields: [orderId], references: [id])
+  modifiers OrderItemModifier[]
+
+  @@index([tenantId, orderId])
+  @@index([tenantId, productId])
+  @@map("order_item")
+}
+
+model OrderItemModifier {
+  id          String    @id @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  orderItemId String    @map("order_item_id") @db.Uuid
+  optionId    String?   @map("option_id") @db.Uuid
+  name        String
+  priceDelta  BigInt    @default(0) @map("price_delta")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  version     Int       @default(1)
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id])
+
+  @@index([tenantId, orderItemId])
+  @@map("order_item_modifier")
+}
+
+// Append-only: tidak pernah di-update atau dihapus. `amount` = bagian yang menutup tagihan (tanpa kembalian).
+model Payment {
+  id           String        @id @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  orderId      String        @map("order_id") @db.Uuid
+  method       PaymentMethod
+  amount       BigInt
+  cashReceived BigInt?       @map("cash_received")
+  changeGiven  BigInt?       @map("change_given")
+  occurredAt   DateTime      @map("occurred_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  order  Order  @relation(fields: [orderId], references: [id])
+
+  @@index([tenantId, orderId])
+  @@map("payment")
+}
+
+// Satu baris per event dari perangkat: sekaligus kunci idempotensi dan karantina event yang ditolak.
+model SyncEvent {
+  id          String          @id @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  deviceId    String          @map("device_id") @db.Uuid
+  type        String
+  status      SyncEventStatus
+  reason      String?
+  payload     Json
+  occurredAt  DateTime        @map("occurred_at")
+  processedAt DateTime        @default(now()) @map("processed_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, status, processedAt])
+  @@map("sync_event")
+}
+
+// Penghitung change_seq per tenant; hanya disentuh trigger (lihat migrasi `sales`).
+model TenantChangeSeq {
+  tenantId String @id @map("tenant_id") @db.Uuid
+  seq      BigInt @default(0)
+
+  @@map("tenant_change_seq")
+}
