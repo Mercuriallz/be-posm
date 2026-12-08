@@ -18,6 +18,7 @@ import { StaffModule } from './modules/staff/staff.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { SyncModule } from './modules/sync/sync.module.js';
+import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { SalesModule } from './modules/sales/sales.module.js';
 import { HealthController } from './health.controller.js';
 
@@ -49,6 +50,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     DevicesModule,
     SyncModule,
     SalesModule,
+    InventoryModule,
   ],
   controllers: [HealthController],
   providers: [

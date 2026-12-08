@@ -27,9 +27,15 @@ const MODELS: Record<string, ModelCfg> = {
   Order: { tenantField: 'tenantId', softDelete: true, versioned: true },
   OrderItem: { tenantField: 'tenantId', softDelete: true, versioned: true },
   OrderItemModifier: { tenantField: 'tenantId', softDelete: true, versioned: true },
+  Ingredient: { tenantField: 'tenantId', softDelete: true, versioned: true },
+  RecipeItem: { tenantField: 'tenantId', softDelete: true, versioned: true },
+  StockOpname: { tenantField: 'tenantId', softDelete: true, versioned: true },
   // Append-only / log: tanpa soft delete dan tanpa version.
   Payment: { tenantField: 'tenantId', softDelete: false, versioned: false },
   SyncEvent: { tenantField: 'tenantId', softDelete: false, versioned: false },
+  Stock: { tenantField: 'tenantId', softDelete: false, versioned: false },
+  StockMovement: { tenantField: 'tenantId', softDelete: false, versioned: false },
+  StockOpnameItem: { tenantField: 'tenantId', softDelete: false, versioned: false },
   TenantChangeSeq: { tenantField: 'tenantId', softDelete: false, versioned: false },
 };
 

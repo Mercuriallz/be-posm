@@ -58,6 +58,12 @@ model Tenant {
   modifierOptions       ModifierOption[]
   productModifierGroups ProductModifierGroup[]
   outletPrices          OutletPrice[]
+  ingredients           Ingredient[]
+  recipeItems           RecipeItem[]
+  stocks                Stock[]
+  stockMovements        StockMovement[]
+  stockOpnames          StockOpname[]
+  stockOpnameItems      StockOpnameItem[]
   shifts                Shift[]
   cashMovements         CashMovement[]
   orders                Order[]
@@ -89,6 +95,9 @@ model Outlet {
   userRoles    UserOutletRole[]
   devices      Device[]
   outletPrices OutletPrice[]
+  stocks       Stock[]
+  stockMovements StockMovement[]
+  stockOpnames StockOpname[]
   shifts       Shift[]
   orders       Order[]
 
@@ -250,6 +259,7 @@ model Product {
   variants       Variant[]
   modifierGroups ProductModifierGroup[]
   outletPrices   OutletPrice[]
+  recipeItems    RecipeItem[]
 
   @@index([tenantId])
   @@index([tenantId, categoryId])
@@ -575,4 +585,155 @@ model TenantChangeSeq {
   seq      BigInt @default(0)
 
   @@map("tenant_change_seq")
+}
+
+
+// ---------------- Inventori (Tahap 4) ----------------
+// Stok dilacak per bahan baku (ingredient) per outlet. Produk jadi / barang retail memakai resep
+// satu baris (bahan = barang itu sendiri, takaran 1). Jumlah = Decimal(14,3); uang = integer rupiah.
+// Saldo `stock` tidak pernah ditulis langsung: selalu lewat `stock_movement` (append-only) dalam satu transaksi.
+
+enum StockMovementType {
+  SALE
+  REFUND
+  PURCHASE
+  OPNAME_ADJUST
+  WASTE
+}
+
+enum StockOpnameStatus {
+  DRAFT
+  FINALIZED
+}
+
+model Ingredient {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  name      String
+  /// Satuan dasar, mis. "gram", "ml", "pcs".
+  unit      String
+  sku       String?
+  /// Batas minimum per outlet; stok <= batas ditandai menipis. 0 = tidak dipantau.
+  minStock  Decimal   @default(0) @map("min_stock") @db.Decimal(14, 3)
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  version   Int       @default(1)
+
+  tenant      Tenant          @relation(fields: [tenantId], references: [id])
+  recipeItems RecipeItem[]
+  stocks      Stock[]
+  movements   StockMovement[]
+
+  @@index([tenantId])
+  @@map("ingredient")
+}
+
+model RecipeItem {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  productId    String    @map("product_id") @db.Uuid
+  /// null = berlaku untuk semua varian; terisi = khusus varian itu (menggantikan resep produk).
+  variantId    String?   @map("variant_id") @db.Uuid
+  ingredientId String    @map("ingredient_id") @db.Uuid
+  qty          Decimal   @db.Decimal(14, 3)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+  version      Int       @default(1)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  product    Product    @relation(fields: [productId], references: [id])
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@index([tenantId, productId])
+  @@index([ingredientId])
+  @@map("recipe_item")
+}
+
+model Stock {
+  tenantId     String   @map("tenant_id") @db.Uuid
+  outletId     String   @map("outlet_id") @db.Uuid
+  ingredientId String   @map("ingredient_id") @db.Uuid
+  /// Boleh negatif (penjualan offline melebihi stok server).
+  qty          Decimal  @default(0) @db.Decimal(14, 3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  outlet     Outlet     @relation(fields: [outletId], references: [id])
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@id([outletId, ingredientId])
+  @@index([tenantId])
+  @@map("stock")
+}
+
+// Append-only: dijaga trigger di database (tidak bisa UPDATE/DELETE).
+model StockMovement {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  tenantId     String            @map("tenant_id") @db.Uuid
+  outletId     String            @map("outlet_id") @db.Uuid
+  ingredientId String            @map("ingredient_id") @db.Uuid
+  type         StockMovementType
+  /// Bertanda: + menambah, - mengurangi.
+  qty          Decimal           @db.Decimal(14, 3)
+  /// Saldo sesudah pergerakan ini.
+  balanceAfter Decimal           @map("balance_after") @db.Decimal(14, 3)
+  /// Harga beli per satuan dasar (hanya PURCHASE).
+  unitCost     BigInt?           @map("unit_cost")
+  /// Dokumen asal: order_item (SALE), batch stok masuk (PURCHASE), opname (OPNAME_ADJUST).
+  refId        String?           @map("ref_id") @db.Uuid
+  note         String?
+  userId       String?           @map("user_id") @db.Uuid
+  occurredAt   DateTime          @map("occurred_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  outlet     Outlet     @relation(fields: [outletId], references: [id])
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@index([tenantId, outletId, ingredientId, id])
+  @@index([tenantId, refId])
+  @@map("stock_movement")
+}
+
+model StockOpname {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  tenantId    String            @map("tenant_id") @db.Uuid
+  outletId    String            @map("outlet_id") @db.Uuid
+  status      StockOpnameStatus @default(DRAFT)
+  note        String?
+  createdById String            @map("created_by_id") @db.Uuid
+  finalizedAt DateTime?         @map("finalized_at")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  deletedAt   DateTime?         @map("deleted_at")
+  version     Int               @default(1)
+
+  tenant Tenant            @relation(fields: [tenantId], references: [id])
+  outlet Outlet            @relation(fields: [outletId], references: [id])
+  items  StockOpnameItem[]
+
+  @@index([tenantId, outletId, createdAt])
+  @@map("stock_opname")
+}
+
+model StockOpnameItem {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  opnameId     String   @map("opname_id") @db.Uuid
+  ingredientId String   @map("ingredient_id") @db.Uuid
+  countedQty   Decimal  @map("counted_qty") @db.Decimal(14, 3)
+  /// Diisi saat finalisasi: saldo sistem saat itu dan selisihnya (counted - system).
+  systemQty    Decimal? @map("system_qty") @db.Decimal(14, 3)
+  diffQty      Decimal? @map("diff_qty") @db.Decimal(14, 3)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id])
+  opname StockOpname @relation(fields: [opnameId], references: [id], onDelete: Cascade)
+
+  @@unique([opnameId, ingredientId])
+  @@index([tenantId])
+  @@map("stock_opname_item")
 }

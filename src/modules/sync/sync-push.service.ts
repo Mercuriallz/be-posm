@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { StockLedgerService } from '../inventory/stock-ledger.service.js';
 import { AppException, ErrorCode } from '../../common/errors/app.exception.js';
 import { assertOutletAccess } from '../../common/auth/outlet-access.js';
 import type { AuthUser } from '../../common/auth/auth-user.js';
@@ -41,7 +42,10 @@ const big = (n: number) => BigInt(n);
 export class SyncPushService {
   private readonly logger = new Logger(SyncPushService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: StockLedgerService,
+  ) {}
 
   async push(user: AuthUser, dto: PushDto) {
     const device = await this.prisma.db.device.findUnique({ where: { id: dto.deviceId } });
@@ -206,6 +210,8 @@ export class SyncPushService {
         occurredAt: new Date(p.occurredAt),
       })) as never,
     });
+    // Stok bahan berkurang menurut resep, di transaksi yang sama dengan order. Boleh minus (penjualan offline).
+    await this.ledger.deductForSale(tx, outletId, new Date(p.occurredAt), p.items);
   }
 
   /** Server tidak menghitung ulang pajak/service (harga & aturan = snapshot perangkat), tapi angkanya harus konsisten. */
