@@ -5822,21 +5822,40 @@
       },
       "SendReceiptDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target"
+        ]
       },
       "SendReceiptResponseDto": {
         "type": "object",
         "properties": {
+          "queued": {
+            "type": "boolean"
+          },
           "channel": {
             "type": "string",
             "enum": [
               "WHATSAPP",
               "EMAIL"
             ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         },
         "required": [
-          "channel"
+          "queued",
+          "channel",
+          "target",
+          "url"
         ]
       }
     }

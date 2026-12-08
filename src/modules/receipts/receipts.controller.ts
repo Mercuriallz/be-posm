@@ -13,16 +13,16 @@ import { receiptHtml } from './receipt.view.js';
 
 export class SendReceiptDto {
   /** Email atau nomor HP (WhatsApp). Jenis saluran ditentukan dari isinya. */
-  @IsString() @IsNotEmpty() @MaxLength(120) target!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(120) target!: string;
 }
 
 export class SendReceiptResponseDto {
-  queued!: boolean;
+  @ApiProperty() queued!: boolean;
   @ApiProperty({ enum: ['WHATSAPP', 'EMAIL'] }) channel!: string;
   /** Tujuan setelah dinormalkan (nomor HP jadi 62...). */
-  target!: string;
+  @ApiProperty() target!: string;
   /** Tautan struk publik yang ikut terkirim. */
-  url!: string;
+  @ApiProperty() url!: string;
 }
 
 @ApiTags('Receipts') @ApiBearerAuth()
