@@ -5,7 +5,7 @@
 > PRD lengkap ada di `docs/prd/`: `prd-mvp.md` (kode FR-xx), `prd-backend.md`, `prd-mobile.md`, `prd-web.md`.
 
 **Terakhir diperbarui:** 2026-12-08
-**Posisi saat ini:** Tahap 1-4 selesai dan di-push ke main. Tahap 5 (Pembayaran & struk) selesai di backend, belum di-commit. Berikutnya: Tahap 6 (Laporan). Ringkasan alur ada di `docs/alur-sistem-pos.pdf`.
+**Posisi saat ini:** Tahap 1-4 selesai dan di-push ke main. Tahap 5 (Pembayaran & struk + Idempotency-Key) selesai di backend, mobile-pos, dan fe-pos; semuanya di-push ke main. Berikutnya: Tahap 6 (Laporan). Ringkasan alur ada di `docs/alur-sistem-pos.pdf`.
 
 ## Stack
 NestJS, Prisma, PostgreSQL (RLS multi-tenant), ESM (import relatif berakhiran `.js`), Vitest.
@@ -55,7 +55,7 @@ Konsekuensi: tidak ada `packages/api-client` dan `packages/shared` bersama. Clie
   - **Belum di mobile:** event offline `order.refunded` (butuh verifikasi PIN lokal = argon2 di Dart; sekarang refund hanya online), pemulihan QRIS yang lunas tapi aplikasi mati sebelum order tersimpan (tagihan lunas tanpa order belum terlihat di mana pun), owner sebagai penyetuju (owner belum punya PIN di backend), migrasi v1->v3 belum dites, belum dicoba di HP/emulator, printer/struk cetak/tiket dapur, open bill, void, stok & opname. Folder `features/customers`, `receipt`, `stock`, `history`, `payment` sudah ada tapi kemungkinan masih kerangka (belum diperiksa).
 - Perhatian: `pubspec.yaml` punya dev dependency `floxy_flutter` dengan path lokal absolut (dari pesan commit); akan gagal di mesin lain.
 
-- **Tahap 5 di fe-pos (2026-12-08, belum di-commit):** `api:gen` ulang; detail transaksi punya tombol **Refund** (hanya status COMPLETED; pilih manajer aktif di outlet + PIN + alasan, `refund-dialog.tsx`) dan **Kirim struk** (email/HP, `send-receipt-dialog.tsx`), keduanya mengirim `Idempotency-Key` lewat `src/lib/idempotency.ts` (kunci dipegang saat jaringan putus/5xx/409 sedang diproses, diganti setelah kegagalan pasti atau sukses atau isian berubah); blok info refund di detail; badge/filter status "Di-refund"; detail shift menampilkan penjualan kotor, refund, penjualan bersih, dan "Refund tunai" di ringkasan kas; kode error APPROVAL_INVALID/ORDER_NOT_REFUNDABLE/IDEMPOTENCY_* diterjemahkan. 32 tes, typecheck, lint, build lulus. Belum dicoba di browser terhadap backend. Daftar penyetuju memakai `GET /staff` (kemungkinan hanya owner; manajer yang login bisa gagal memuat daftar). Belum ada UI QRIS/stok/inventori di fe-pos.
+- **Tahap 5 di fe-pos (2026-12-08, commit `c05b547`):** `api:gen` ulang; detail transaksi punya tombol **Refund** (hanya status COMPLETED; pilih manajer aktif di outlet + PIN + alasan, `refund-dialog.tsx`) dan **Kirim struk** (email/HP, `send-receipt-dialog.tsx`), keduanya mengirim `Idempotency-Key` lewat `src/lib/idempotency.ts` (kunci dipegang saat jaringan putus/5xx/409 sedang diproses, diganti setelah kegagalan pasti atau sukses atau isian berubah); blok info refund di detail; badge/filter status "Di-refund"; detail shift menampilkan penjualan kotor, refund, penjualan bersih, dan "Refund tunai" di ringkasan kas; kode error APPROVAL_INVALID/ORDER_NOT_REFUNDABLE/IDEMPOTENCY_* diterjemahkan. 32 tes, typecheck, lint, build lulus. Belum dicoba di browser terhadap backend. Daftar penyetuju memakai `GET /staff` (kemungkinan hanya owner; manajer yang login bisa gagal memuat daftar). Belum ada UI QRIS/stok/inventori di fe-pos.
 - Backend: `SendReceiptDto`/response diberi `@ApiProperty` supaya skema OpenAPI-nya tidak kosong; `openapi.json` diekspor ulang.
 
 Catatan: README di fe-pos dan mobile-pos masih bawaan generator.
@@ -117,9 +117,9 @@ Kode: `src/common/idempotency/` (modul + `PostgresIdempotencyStore`), paket `@ne
 
 ## Log sesi
 - 2026-12-02: Sesi sebelumnya hilang; progress dipulihkan dari git. Dibuat file ini.
-- 2026-12-08: Tahap 4 Inventori dikerjakan (skema + migrasi + RLS, modul inventory, pengurangan stok di sync push, 13 tes e2e). Semua tes e2e lulus. Belum di-commit.
+- 2026-12-08: Tahap 4 Inventori dikerjakan (skema + migrasi + RLS, modul inventory, pengurangan stok di sync push, 13 tes e2e). Semua tes e2e lulus. Di-commit.
 - 2026-12-08: Data uji diperluas (katalog, modifier, bahan, pajak). Mobile dijalankan di HP (flavor dev) dan fe-pos di port 3001. Dibuat `docs/alur-sistem-pos.pdf`. Tahap 1-4 di-push ke main.
-- 2026-12-08: Tahap 5 dikerjakan: refund penuh + PIN manajer, QRIS (provider sandbox) + webhook, struk digital via BullMQ + halaman publik. 69 tes e2e lulus. Belum di-commit.
-- 2026-12-08: Idempotency-Key diterapkan (store Postgres, wajib di stock-ins/refund/receipts send, opsional di endpoint tulis lain). 96 tes e2e lulus. Belum di-commit.
+- 2026-12-08: Tahap 5 dikerjakan: refund penuh + PIN manajer, QRIS (provider sandbox) + webhook, struk digital via BullMQ + halaman publik. 69 tes e2e lulus. Di-commit `d4c50fc`.
+- 2026-12-08: Idempotency-Key diterapkan (store Postgres, wajib di stock-ins/refund/receipts send, opsional di endpoint tulis lain). 96 tes e2e lulus. Di-commit `d4c50fc`.
 - 2026-12-08: Tahap 5 di mobile-pos: QRIS, refund (PIN manajer, online), kirim struk, kas shift memperhitungkan refund. Diuji terhadap backend lokal sungguhan lewat uji kontrak. Di-commit `0e44612` dan di-push.
-- 2026-12-08: Tahap 5 di fe-pos: refund, kirim struk (Idempotency-Key), status Di-refund, ringkasan shift dengan refund. Typecheck/lint/32 tes/build lulus. Belum di-commit.
+- 2026-12-08: Tahap 5 di fe-pos: refund, kirim struk (Idempotency-Key), status Di-refund, ringkasan shift dengan refund. Typecheck/lint/32 tes/build lulus. Di-commit `c05b547` dan di-push.
