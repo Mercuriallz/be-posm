@@ -92,6 +92,14 @@ Detail kontrak di `docs/sync-contract.md` (bagian Pembayaran non-tunai, Refund, 
   - Pemrosesan webhook dilakukan inline (PRD menyebut job `process-payment-webhook`); cukup karena hanya satu UPDATE idempoten.
   - fe-pos/mobile-pos belum memakai endpoint baru; jalankan `api:gen` ulang.
 
+## Foto produk
+- Backend: `POST /products/:id/image` (multipart field `image`, OWNER) dan `DELETE /products/:id/image`. Memakai `@nestjs/storage` (disk `photos`); tipe file dideteksi dari byte (jpeg/png/webp), maks 5 MiB, kunci file UUID acak, URL publik. File lama dihapus saat diganti; file baru dihapus bila update produk gagal. `UpdateProductDto.imageUrl` tetap ada (boleh null).
+- Env: dev memakai disk lokal (`STORAGE_ROOT`, default `storage/`, di-gitignore) dan `APP_URL` untuk URL publik, disajikan di `/photos/:file`. Produksi: `STORAGE_DRIVER=s3` + `S3_PHOTOS_BUCKET` + `PHOTOS_CDN_URL` (+ `S3_REGION`, `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE`).
+- fe-pos: kartu foto di halaman edit produk (pilih/ganti/hapus), thumbnail di daftar produk; field "Link foto" di form dihapus. Foto hanya bisa diunggah setelah produk tersimpan.
+- mobile-pos: `SellableProduct.imageUrl`, `ProductPhoto` (cached_network_image, cache disk, fallback inisial) di grid kasir; tile grid lebih tinggi.
+- Tes: `product-images.e2e-spec.ts` (7). Total 103 tes e2e lulus. fe-pos 34 tes, mobile 140 tes.
+- Belum: diverifikasi visual di HP dengan foto sungguhan; kompres/resize sisi server belum ada.
+
 ## Idempotency-Key
 Kode: `src/common/idempotency/` (modul + `PostgresIdempotencyStore`), paket `@nestjs/idempotency`. Kontrak di `docs/sync-contract.md` (bagian Idempotency-Key).
 - Store di PostgreSQL (tabel `idempotency_key`, tanpa RLS karena scope tenant+user ada di dalam kunci), satu SQL atomik per operasi; lolos suite kontrak resmi `idempotencyStoreContract` (termasuk balapan serentak). Baris kedaluwarsa dibersihkan oportunistik tiap ~200 acquire. Jam = jam proses API.
@@ -127,3 +135,4 @@ Kode: `src/common/idempotency/` (modul + `PostgresIdempotencyStore`), paket `@ne
 - 2026-12-08: Tahap 5 di fe-pos: refund, kirim struk (Idempotency-Key), status Di-refund, ringkasan shift dengan refund. Typecheck/lint/32 tes/build lulus. Di-commit `c05b547` dan di-push.
 - 2026-12-08: Redesign UI mobile-pos (tema, widget bersama, semua layar) + perbaikan tombol bawah tertimpa bar navigasi Android. 139 tes lulus. Belum di-commit.
 - 2026-12-08: Bug mobile: tombol back Android saat dialog Kas masuk terbuka memicu 'TextEditingController was used after being disposed' dan merusak header (cari + gear hilang). Penyebab: controller dibuang pemanggil begitu showDialog selesai, padahal dialog masih beranimasi tutup. Diperbaiki dengan dialog stateful yang memegang controllernya (kas masuk/keluar dan edit baris keranjang) + tes regresi `cash_movement_dialog_test`. 140 tes lulus; diulang di HP tanpa error. Belum di-commit.
+- 2026-12-08: Foto produk (backend upload via @nestjs/storage, fe-pos kartu foto, mobile grid dengan cache). 103 e2e / 34 fe / 140 mobile lulus. Belum di-commit.

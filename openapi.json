@@ -1511,6 +1511,116 @@
         ]
       }
     },
+    "/api/v1/products/{id}/image": {
+      "post": {
+        "operationId": "ProductImagesController_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Katalog"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductImagesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Katalog"
+        ]
+      }
+    },
+    "/photos/{file}": {
+      "get": {
+        "operationId": "PhotosController_serve",
+        "parameters": [
+          {
+            "name": "file",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Katalog"
+        ]
+      }
+    },
     "/api/v1/devices/register": {
       "post": {
         "operationId": "DevicesController_register",
@@ -3484,6 +3594,7 @@
           },
           "imageUrl": {
             "type": "string",
+            "nullable": true,
             "maxLength": 500
           },
           "isActive": {

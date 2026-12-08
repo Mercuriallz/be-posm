@@ -6,3 +6,6 @@ dist
 coverage
 *.tsbuildinfo
 .DS_Store
+
+# Foto produk (dev, STORAGE_DRIVER=local)
+/storage

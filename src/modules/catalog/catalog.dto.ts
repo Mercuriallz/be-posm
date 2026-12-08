@@ -69,7 +69,7 @@ export class UpdateProductDto {
   @IsOptional() @Transform(emptyToUndef) @IsString() @MaxLength(60) barcode?: string;
   @IsOptional() @Money() price?: number;
   @IsOptional() @Money() cost?: number;
-  @IsOptional() @IsString() @MaxLength(500) imageUrl?: string;
+  @IsOptional() @IsString() @MaxLength(500) imageUrl?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 

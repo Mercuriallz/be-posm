@@ -8,7 +8,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 };
 
 export function setupApp(app: INestApplication) {
-  app.setGlobalPrefix('api/v1', { exclude: ['health', 'r/:token'] });
+  app.setGlobalPrefix('api/v1', { exclude: ['health', 'r/:token', 'photos/:file'] });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
 }
 
