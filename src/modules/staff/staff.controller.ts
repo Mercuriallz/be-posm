@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '../../generated/prisma/client.js';
 import { CurrentUser, Roles } from '../../common/auth/decorators.js';
@@ -8,6 +9,7 @@ import { StaffService } from './staff.service.js';
 import { CreateStaffDto, ResetPinDto, SetRolesDto, UpdateStaffDto } from './staff.dto.js';
 
 @ApiTags('Staff') @ApiBearerAuth() @Roles(Role.OWNER)
+@Idempotent()
 @Controller('staff')
 export class StaffController {
   constructor(private readonly staff: StaffService) {}

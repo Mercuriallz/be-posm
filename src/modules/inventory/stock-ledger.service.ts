@@ -94,4 +94,23 @@ export class StockLedgerService {
       await this.apply(tx, { outletId, ingredientId: l.ingredientId, type: 'SALE', delta: l.delta, refId: l.refId, occurredAt });
     }
   }
+
+  /**
+   * Kembalikan stok sebuah order yang di-refund: membalik persis pergerakan SALE tiap baris (bukan menghitung ulang dari
+   * resep), jadi tetap benar walau resep sudah berubah sesudah penjualan. Idempoten lewat indeks `stock_movement_refund_once`.
+   */
+  async restoreForRefund(tx: Tx, outletId: string, occurredAt: Date, orderItemIds: string[], userId: string): Promise<void> {
+    if (!orderItemIds.length) return;
+    const sold = await tx.stockMovement.findMany({
+      where: { type: 'SALE', refId: { in: orderItemIds } },
+      select: { ingredientId: true, refId: true, qty: true },
+    });
+    sold.sort((a, b) => a.ingredientId.localeCompare(b.ingredientId) || String(a.refId).localeCompare(String(b.refId)));
+    for (const m of sold) {
+      await this.apply(tx, {
+        outletId, ingredientId: m.ingredientId, type: 'REFUND', delta: new D(m.qty).neg(), refId: m.refId,
+        occurredAt, userId,
+      });
+    }
+  }
 }

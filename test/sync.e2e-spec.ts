@@ -41,6 +41,14 @@ describe('Sinkron & transaksi', () => {
   const push = (events: unknown[], token = T, dev = deviceId) =>
     http.post('/api/v1/sync/push').set(auth(token)).send({ deviceId: dev, events });
 
+  /** QRIS sah hanya bila tagihannya lunas: buat tagihan lalu simulasikan pembayaran (provider sandbox). */
+  const paidQris = async (amount: number) => {
+    const id = uuid();
+    await http.post('/api/v1/payments/qris').set(auth(T)).send({ id, outletId, amount }).expect(201);
+    await http.post(`/api/v1/payments/${id}/sandbox-pay`).set(auth(T)).expect(200);
+    return id;
+  };
+
   beforeAll(async () => {
     const t = await createTestApp();
     app = t.app; http = t.http;
@@ -199,7 +207,7 @@ describe('Sinkron & transaksi', () => {
     it('pajak inklusif: total = dasar + service (+ pembulatan), pajak hanya dirinci', async () => {
       const ev = orderEvent({
         subtotal: 20000, discountTotal: 2000, taxTotal: 1784, taxInclusive: true, serviceTotal: 0, roundingTotal: 0, total: 18000,
-        payments: [{ id: uuid(), method: 'QRIS', amount: 18000 }],
+        payments: [{ id: uuid(), method: 'QRIS', amount: 18000, qrisIntentId: await paidQris(18000) }],
       });
       const { body } = await push([ev]);
       expect(body.results[0].status).toBe('accepted');
@@ -222,7 +230,7 @@ describe('Sinkron & transaksi', () => {
       const o1 = orderEvent({}, shiftId); // tunai 20.000
       const qris = orderEvent({
         subtotal: 20000, discountTotal: 2000, taxTotal: 1980, roundingTotal: 20, total: 20000,
-        payments: [{ id: uuid(), method: 'QRIS', amount: 20000 }],
+        payments: [{ id: uuid(), method: 'QRIS', amount: 20000, qrisIntentId: await paidQris(20000) }],
       }, shiftId);
       const cashIn = { id: uuid(), type: 'cash.moved', occurredAt: now(),
         payload: { movementId: uuid(), shiftId, userId: cashierId, type: 'IN', amount: 5000, reason: 'Tambah receh', occurredAt: now() } };
@@ -238,7 +246,7 @@ describe('Sinkron & transaksi', () => {
       const { body: s } = await http.get(`/api/v1/shifts/${shiftId}/summary`).set(auth(owner.accessToken)).expect(200);
       expect(s.orderCount).toBe(2);
       expect(s.totalSales).toBe(40000);
-      expect(s.cash).toEqual({ opening: 100000, sales: 20000, in: 5000, out: 3000, expected: 122000, counted: 121000, difference: -1000 });
+      expect(s.cash).toEqual({ opening: 100000, sales: 20000, in: 5000, out: 3000, refunds: 0, expected: 122000, counted: 121000, difference: -1000 });
       expect(s.payments).toEqual(expect.arrayContaining([
         expect.objectContaining({ method: 'CASH', amount: 20000 }),
         expect.objectContaining({ method: 'QRIS', amount: 20000 }),

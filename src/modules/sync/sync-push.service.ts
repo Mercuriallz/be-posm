@@ -8,8 +8,9 @@ import { assertOutletAccess } from '../../common/auth/outlet-access.js';
 import type { AuthUser } from '../../common/auth/auth-user.js';
 import type { EventResult, EventType, PushDto, PushEventDto } from './sync.dto.js';
 import {
-  CashMovedPayload, OrderCompletedPayload, ShiftClosedPayload, ShiftOpenedPayload,
+  CashMovedPayload, OrderCompletedPayload, OrderRefundedPayload, ShiftClosedPayload, ShiftOpenedPayload,
 } from './events.dto.js';
+import { RefundError, RefundsService } from '../sales/refunds.service.js';
 
 /** Event ditolak karena alasan bisnis/validasi: disimpan di karantina, bukan dibuang. */
 export class Rejection extends Error {
@@ -31,10 +32,13 @@ const PAYLOAD_CLASSES = {
   'shift.closed': ShiftClosedPayload,
   'cash.moved': CashMovedPayload,
   'order.completed': OrderCompletedPayload,
+  'order.refunded': OrderRefundedPayload,
 } as const;
 
 // Dalam satu batch: buka shift dulu, tutup shift terakhir, sisanya menurut waktu kejadian.
-const PRIORITY: Record<EventType, number> = { 'shift.opened': 0, 'cash.moved': 1, 'order.completed': 1, 'shift.closed': 2 };
+const PRIORITY: Record<EventType, number> = {
+  'shift.opened': 0, 'cash.moved': 1, 'order.completed': 1, 'order.refunded': 1, 'shift.closed': 2,
+};
 
 const big = (n: number) => BigInt(n);
 
@@ -45,6 +49,7 @@ export class SyncPushService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: StockLedgerService,
+    private readonly refunds: RefundsService,
   ) {}
 
   async push(user: AuthUser, dto: PushDto) {
@@ -98,6 +103,7 @@ export class SyncPushService {
       if (prismaCode === 'P2002') {
         // Balapan: event sama diproses bersamaan oleh request lain.
         if (meta.includes('sync_event')) return { id: ev.id, status: 'already_processed' };
+        if (meta.includes('qris_intent_id')) return this.quarantine(device.id, ev, 'QRIS_ALREADY_USED', 'Pembayaran QRIS ini sudah dipakai order lain');
         if (meta.includes('receipt_no')) return this.quarantine(device.id, ev, 'DUPLICATE_RECEIPT', 'Nomor struk sudah dipakai order lain');
         return this.quarantine(device.id, ev, 'DUPLICATE', 'Data dengan id yang sama sudah ada');
       }
@@ -138,6 +144,7 @@ export class SyncPushService {
       case 'shift.closed': return this.shiftClosed(ctx, payload as ShiftClosedPayload);
       case 'cash.moved': return this.cashMoved(ctx, payload as CashMovedPayload);
       case 'order.completed': return this.orderCompleted(ctx, payload as OrderCompletedPayload);
+      case 'order.refunded': return this.orderRefunded(ctx, payload as OrderRefundedPayload);
     }
   }
 
@@ -180,6 +187,8 @@ export class SyncPushService {
     const found = await tx.product.findMany({ where: { id: { in: ids }, deletedAt: undefined }, select: { id: true } });
     if (found.length !== ids.length) throw new Rejection('PRODUCT_UNKNOWN', 'Ada produk yang tidak dikenal di usaha ini');
 
+    await this.assertQris(tx, outletId, p);
+
     await tx.order.create({
       data: {
         id: p.orderId, outletId, deviceId, shiftId: p.shiftId ?? null, cashierId: p.cashierId, receiptNo: p.receiptNo,
@@ -207,11 +216,39 @@ export class SyncPushService {
         id: pay.id, orderId: p.orderId, method: pay.method, amount: big(pay.amount),
         cashReceived: pay.cashReceived == null ? null : big(pay.cashReceived),
         changeGiven: pay.changeGiven == null ? null : big(pay.changeGiven),
+        reference: pay.reference ?? null, qrisIntentId: pay.qrisIntentId ?? null,
         occurredAt: new Date(p.occurredAt),
       })) as never,
     });
     // Stok bahan berkurang menurut resep, di transaksi yang sama dengan order. Boleh minus (penjualan offline).
     await this.ledger.deductForSale(tx, outletId, new Date(p.occurredAt), p.items);
+  }
+
+  private async orderRefunded({ tx, user, outletId }: Ctx, p: OrderRefundedPayload) {
+    try {
+      await this.refunds.refundInTx(tx, {
+        refundId: p.refundId, orderId: p.orderId, outletId, shiftId: p.shiftId ?? null,
+        requestedById: user.userId, approvedById: p.approvedById, reason: p.reason, occurredAt: new Date(p.occurredAt),
+      });
+    } catch (e) {
+      if (e instanceof RefundError) throw new Rejection(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  /** Pembayaran QRIS hanya sah bila intent-nya sudah dikonfirmasi gateway (PAID), nominalnya sama, dan belum dipakai. */
+  private async assertQris(tx: Tx, outletId: string, p: OrderCompletedPayload) {
+    for (const pay of p.payments.filter((x) => x.method === 'QRIS')) {
+      const bad = (m: string) => new Rejection('QRIS_NOT_CONFIRMED', m);
+      if (!pay.qrisIntentId) throw bad('Pembayaran QRIS tanpa qrisIntentId');
+      const intent = await tx.qrisIntent.findUnique({ where: { id: pay.qrisIntentId } });
+      if (!intent || intent.outletId !== outletId) throw bad('QRIS tidak dikenal di outlet ini');
+      if (intent.status !== 'PAID') throw bad(`QRIS belum lunas (status ${intent.status})`);
+      if (Number(intent.amount) !== pay.amount) throw bad(`Nominal QRIS ${intent.amount} tidak sama dengan pembayaran ${pay.amount}`);
+      if (await tx.payment.findFirst({ where: { qrisIntentId: intent.id } })) {
+        throw new Rejection('QRIS_ALREADY_USED', 'Pembayaran QRIS ini sudah dipakai order lain');
+      }
+    }
   }
 
   /** Server tidak menghitung ulang pajak/service (harga & aturan = snapshot perangkat), tapi angkanya harus konsisten. */

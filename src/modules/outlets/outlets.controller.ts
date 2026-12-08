@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '../../generated/prisma/client.js';
 import { CurrentUser, Roles } from '../../common/auth/decorators.js';
@@ -8,6 +9,7 @@ import { OutletsService } from './outlets.service.js';
 import { CreateOutletDto, OutletSettingsDto, UpdateOutletDto } from './outlets.dto.js';
 
 @ApiTags('Outlets') @ApiBearerAuth()
+@Idempotent()
 @Controller('outlets')
 export class OutletsController {
   constructor(private readonly outlets: OutletsService) {}

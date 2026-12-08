@@ -20,6 +20,11 @@ import { DevicesModule } from './modules/devices/devices.module.js';
 import { SyncModule } from './modules/sync/sync.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { SalesModule } from './modules/sales/sales.module.js';
+import { PaymentsModule } from './modules/payments/payments.module.js';
+import { AppIdempotencyModule } from './common/idempotency/idempotency.module.js';
+import { ReceiptsModule } from './modules/receipts/receipts.module.js';
+import { BullModule } from '@nestjs/bullmq';
+import { ConfigService } from '@nestjs/config';
 import { HealthController } from './health.controller.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -40,7 +45,17 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       // Hanya dipakai tes e2e (lihat vitest.config.e2e.ts); tidak pernah diset di produksi.
       skipIf: () => process.env.THROTTLE_DISABLED === 'true',
     }),
+    // Antrean job latar belakang (struk digital; nanti laporan/langganan). Butuh Redis.
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        connection: { url: config.getOrThrow<string>('REDIS_URL') },
+        // Tes e2e paralel berbagi satu Redis: tanpa prefix sendiri, worker proses lain bisa mengambil job kita.
+        prefix: config.get<string>('QUEUE_PREFIX') ?? 'bull',
+      }),
+    }),
     PrismaModule,
+    AppIdempotencyModule,
     NotifyModule,
     AuthModule,
     TenantModule,
@@ -51,6 +66,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     SyncModule,
     SalesModule,
     InventoryModule,
+    PaymentsModule,
+    ReceiptsModule,
   ],
   controllers: [HealthController],
   providers: [

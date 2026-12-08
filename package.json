@@ -27,9 +27,11 @@
     "openapi:export": "npm run build && node dist/openapi-export.js openapi.json"
   },
   "dependencies": {
+    "@nestjs/bullmq": "^12.0.2",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
+    "@nestjs/idempotency": "^1.0.0",
     "@nestjs/jwt": "^12.0.5",
     "@nestjs/observe": "^0.3.0",
     "@nestjs/platform-express": "^12.0.1",
@@ -38,9 +40,11 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "argon2": "^0.45.2",
+    "bullmq": "^6.7.13",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "dotenv": "^18.0.10",
+    "ioredis": "^6.1.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",

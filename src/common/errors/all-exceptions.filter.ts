@@ -18,6 +18,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const status = exception.getStatus();
       const body = exception.getResponse();
       const raw = typeof body === 'string' ? body : (body as any);
+      // Kode error @nestjs/idempotency (IDEMPOTENCY_KEY_REQUIRED/REUSED/IN_USE/...) diteruskan apa adanya: klien perlu
+      // membedakan "kunci dipakai isi lain" (422) dari "masih diproses" (409, coba lagi) tanpa menebak dari teks.
+      const errorCode = (typeof raw === 'object' ? raw?.code : undefined) ?? (exception as { errorCode?: unknown }).errorCode;
+      if (typeof errorCode === 'string' && errorCode.startsWith('IDEMPOTENCY_')) {
+        const message = typeof raw === 'string' ? raw : (raw?.message ?? exception.message);
+        return res.status(status).json({ code: errorCode, message });
+      }
       const code =
         status === 400 ? ErrorCode.VALIDATION_FAILED
         : status === 401 ? ErrorCode.UNAUTHORIZED

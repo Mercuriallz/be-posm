@@ -50,6 +50,7 @@ export class OrdersService {
       include: {
         items: { orderBy: { id: 'asc' }, include: { modifiers: { orderBy: { id: 'asc' } } } },
         payments: { orderBy: { id: 'asc' } },
+        refund: true,
       },
     });
     if (!order) throw AppException.notFound('Order tidak ditemukan');

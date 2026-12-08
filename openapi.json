@@ -2200,7 +2200,17 @@
     "/api/v1/stock-ins": {
       "post": {
         "operationId": "StocksController_stockIn",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Kunci unik per aksi (UUID, 1-255 karakter ASCII). Kirim ulang dengan kunci dan isi yang sama mengembalikan respons pertama (header `Idempotent-Replayed: true`) tanpa menjalankan ulang. Kunci sama dengan isi berbeda = 422; sedang diproses = 409 + Retry-After.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2462,7 +2472,8 @@
               "type": "string",
               "enum": [
                 "COMPLETED",
-                "VOIDED"
+                "VOIDED",
+                "REFUNDED"
               ]
             }
           },
@@ -2554,6 +2565,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OrderDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/refund": {
+      "post": {
+        "operationId": "OrdersController_refund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Kunci unik per aksi (UUID, 1-255 karakter ASCII). Kirim ulang dengan kunci dan isi yang sama mengembalikan respons pertama (header `Idempotent-Replayed: true`) tanpa menjalankan ulang. Kunci sama dengan isi berbeda = 422; sedang diproses = 409 + Retry-After.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundResponseDto"
                 }
               }
             }
@@ -2685,6 +2750,211 @@
         ],
         "tags": [
           "Shifts"
+        ]
+      }
+    },
+    "/api/v1/payments/qris": {
+      "post": {
+        "operationId": "PaymentsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQrisDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrisIntentDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/status": {
+      "get": {
+        "operationId": "PaymentsController_status",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrisIntentDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/sandbox-pay": {
+      "post": {
+        "operationId": "PaymentsController_sandboxPay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrisIntentDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/webhooks/payment-gateway": {
+      "post": {
+        "operationId": "WebhooksController_gateway",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "example": {
+                  "providerRef": "sbx_...",
+                  "status": "PAID",
+                  "amount": 25000,
+                  "signature": "..."
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "ignored": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "/api/v1/receipts/{orderId}/send": {
+      "post": {
+        "operationId": "ReceiptsController_send",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Kunci unik per aksi (UUID, 1-255 karakter ASCII). Kirim ulang dengan kunci dan isi yang sama mengembalikan respons pertama (header `Idempotent-Replayed: true`) tanpa menjalankan ulang. Kunci sama dengan isi berbeda = 422; sedang diproses = 409 + Retry-After.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendReceiptResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Receipts"
         ]
       }
     }
@@ -3676,6 +3946,14 @@
           },
           "changeGiven": {
             "type": "number"
+          },
+          "qrisIntentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 100
           }
         },
         "required": [
@@ -3764,6 +4042,41 @@
           "total",
           "items",
           "payments"
+        ]
+      },
+      "OrderRefundedPayload": {
+        "type": "object",
+        "properties": {
+          "refundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shiftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approvedById": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "occurredAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refundId",
+          "orderId",
+          "approvedById",
+          "reason",
+          "occurredAt"
         ]
       },
       "OutletRowDto": {
@@ -4252,7 +4565,8 @@
               "shift.opened",
               "shift.closed",
               "cash.moved",
-              "order.completed"
+              "order.completed",
+              "order.refunded"
             ]
           },
           "payload": {
@@ -4665,7 +4979,8 @@
             "type": "string",
             "enum": [
               "COMPLETED",
-              "VOIDED"
+              "VOIDED",
+              "REFUNDED"
             ]
           },
           "cashier": {
@@ -4899,6 +5214,14 @@
           "id": {
             "type": "string"
           },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "qrisIntentId": {
+            "type": "string",
+            "nullable": true
+          },
           "amount": {
             "type": "number"
           },
@@ -4917,10 +5240,64 @@
         "required": [
           "method",
           "id",
+          "reference",
+          "qrisIntentId",
           "amount",
           "cashReceived",
           "changeGiven",
           "occurredAt"
+        ]
+      },
+      "RefundResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "outletId": {
+            "type": "string"
+          },
+          "shiftId": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestedById": {
+            "type": "string"
+          },
+          "approvedById": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "cashAmount": {
+            "type": "number"
+          },
+          "occurredAt": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "outletId",
+          "shiftId",
+          "requestedById",
+          "approvedById",
+          "reason",
+          "amount",
+          "cashAmount",
+          "occurredAt",
+          "createdAt"
         ]
       },
       "OrderDetailDto": {
@@ -4930,7 +5307,8 @@
             "type": "string",
             "enum": [
               "COMPLETED",
-              "VOIDED"
+              "VOIDED",
+              "REFUNDED"
             ]
           },
           "cashier": {
@@ -4971,6 +5349,15 @@
             "items": {
               "$ref": "#/components/schemas/OrderPaymentDto"
             }
+          },
+          "refund": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RefundResponseDto"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -5033,6 +5420,7 @@
           "outlet",
           "items",
           "payments",
+          "refund",
           "id",
           "outletId",
           "deviceId",
@@ -5050,6 +5438,32 @@
           "occurredAt",
           "createdAt",
           "version"
+        ]
+      },
+      "RefundDto": {
+        "type": "object",
+        "properties": {
+          "approverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^\\d{4,6}$"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "shiftId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "approverId",
+          "pin",
+          "reason"
         ]
       },
       "ShiftDto": {
@@ -5202,6 +5616,9 @@
           "out": {
             "type": "number"
           },
+          "refunds": {
+            "type": "number"
+          },
           "expected": {
             "type": "number"
           },
@@ -5219,6 +5636,7 @@
           "sales",
           "in",
           "out",
+          "refunds",
           "expected",
           "counted",
           "difference"
@@ -5300,6 +5718,15 @@
           "totalSales": {
             "type": "number"
           },
+          "refundCount": {
+            "type": "number"
+          },
+          "refundTotal": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
           "discountTotal": {
             "type": "number"
           },
@@ -5317,9 +5744,99 @@
           "cashMovements",
           "orderCount",
           "totalSales",
+          "refundCount",
+          "refundTotal",
+          "netSales",
           "discountTotal",
           "taxTotal",
           "serviceTotal"
+        ]
+      },
+      "CreateQrisDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outletId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000000
+          }
+        },
+        "required": [
+          "id",
+          "outletId",
+          "amount"
+        ]
+      },
+      "QrisIntentDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PAID",
+              "EXPIRED"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "outletId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "qrString": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "outletId",
+          "amount",
+          "qrString",
+          "expiresAt",
+          "paidAt",
+          "createdAt"
+        ]
+      },
+      "SendReceiptDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "SendReceiptResponseDto": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "WHATSAPP",
+              "EMAIL"
+            ]
+          }
+        },
+        "required": [
+          "channel"
         ]
       }
     }

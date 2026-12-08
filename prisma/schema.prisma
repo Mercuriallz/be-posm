@@ -70,6 +70,8 @@ model Tenant {
   orderItems            OrderItem[]
   orderItemModifiers    OrderItemModifier[]
   payments              Payment[]
+  refunds               Refund[]
+  qrisIntents           QrisIntent[]
   syncEvents            SyncEvent[]
 
   @@map("tenant")
@@ -400,6 +402,13 @@ enum CashMovementType {
 enum OrderStatus {
   COMPLETED
   VOIDED
+  REFUNDED
+}
+
+enum QrisStatus {
+  PENDING
+  PAID
+  EXPIRED
 }
 
 enum PaymentMethod {
@@ -489,6 +498,7 @@ model Order {
   device   Device      @relation(fields: [deviceId], references: [id])
   items    OrderItem[]
   payments Payment[]
+  refund   Refund?
 
   @@unique([tenantId, receiptNo])
   @@index([tenantId, outletId, occurredAt])
@@ -551,11 +561,16 @@ model Payment {
   amount       BigInt
   cashReceived BigInt?       @map("cash_received")
   changeGiven  BigInt?       @map("change_given")
+  /// Nomor approval EDC (CARD) atau referensi lain yang diketik kasir.
+  reference    String?
+  /// QRIS: intent yang sudah lunas dan dipakai membayar order ini.
+  qrisIntentId String?       @unique @map("qris_intent_id") @db.Uuid
   occurredAt   DateTime      @map("occurred_at")
   createdAt    DateTime      @default(now()) @map("created_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
   order  Order  @relation(fields: [orderId], references: [id])
+  qrisIntent QrisIntent? @relation(fields: [qrisIntentId], references: [id])
 
   @@index([tenantId, orderId])
   @@map("payment")
@@ -736,4 +751,70 @@ model StockOpnameItem {
   @@unique([opnameId, ingredientId])
   @@index([tenantId])
   @@map("stock_opname_item")
+}
+
+/// Pengembalian dana satu order penuh (append-only). Stok dikembalikan lewat StockLedgerService (REFUND).
+model Refund {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  outletId     String   @map("outlet_id") @db.Uuid
+  orderId      String   @unique @map("order_id") @db.Uuid
+  shiftId      String?  @map("shift_id") @db.Uuid
+  /// Pengguna yang meminta (kasir/manajer yang login).
+  requestedById String  @map("requested_by_id") @db.Uuid
+  /// Manajer/owner yang PIN-nya dipakai menyetujui.
+  approvedById String   @map("approved_by_id") @db.Uuid
+  reason       String
+  /// Sama dengan total order.
+  amount       BigInt
+  /// Bagian yang dikembalikan tunai dari laci (jumlah pembayaran CASH order asal).
+  cashAmount   BigInt   @map("cash_amount")
+  occurredAt   DateTime @map("occurred_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  order  Order  @relation(fields: [orderId], references: [id])
+
+  @@index([tenantId, outletId, occurredAt])
+  @@index([tenantId, shiftId])
+  @@map("refund")
+}
+
+/// Tagihan QRIS dinamis. Dibuat perangkat sebelum order ada; ditautkan ke order saat order.completed masuk.
+model QrisIntent {
+  id          String     @id @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  outletId    String     @map("outlet_id") @db.Uuid
+  amount      BigInt
+  status      QrisStatus @default(PENDING)
+  /// Id transaksi di sisi payment gateway.
+  providerRef String     @unique @map("provider_ref")
+  qrString    String     @map("qr_string")
+  expiresAt   DateTime   @map("expires_at")
+  paidAt      DateTime?  @map("paid_at")
+  createdById String     @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  payment Payment?
+
+  @@index([tenantId, outletId, createdAt])
+  @@map("qris_intent")
+}
+
+/// Rekaman Idempotency-Key (kunci kunci dan hasil respons). Tanpa tenant_id: scope tenant+user sudah ada di dalam `key`.
+model IdempotencyKey {
+  /// sha256 dari `key` (kunci asli bisa ratusan karakter).
+  keyHash     String  @id @map("key_hash")
+  key         String
+  fingerprint String
+  /// Pemegang kunci selama request berjalan; NULL = sudah selesai.
+  owner       String?
+  response    Json?   @db.Json
+  /// Epoch ms. Kunci/rekaman yang lewat dianggap tidak ada.
+  expiresAt   BigInt  @map("expires_at")
+
+  @@index([expiresAt])
+  @@map("idempotency_key")
 }

@@ -65,6 +65,10 @@ export class OrderPaymentPayload {
   @Money() amount!: number;
   @IsOptional() @Money() cashReceived?: number;
   @IsOptional() @Money() changeGiven?: number;
+  /** QRIS: wajib. Id dari `POST /payments/qris` yang statusnya sudah PAID dan nominalnya sama dengan `amount`. */
+  @IsOptional() @IsUUID() qrisIntentId?: string;
+  /** CARD/OTHER: nomor approval EDC atau referensi manual. */
+  @IsOptional() @IsString() @MaxLength(100) reference?: string;
 }
 
 export class OrderCompletedPayload {
@@ -91,4 +95,16 @@ export class OrderCompletedPayload {
 
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => OrderPaymentPayload)
   payments!: OrderPaymentPayload[];
+}
+
+/** Refund penuh. PIN manajer diverifikasi di perangkat (hash PIN ada di bootstrap); server memeriksa perannya. */
+export class OrderRefundedPayload {
+  @IsUUID() refundId!: string;
+  @IsUUID() orderId!: string;
+  /** Shift aktif di perangkat saat uang dikembalikan. */
+  @IsOptional() @IsUUID() shiftId?: string;
+  /** Owner atau manajer outlet yang PIN-nya dipakai. */
+  @IsUUID() approvedById!: string;
+  @IsString() @IsNotEmpty() @MaxLength(300) reason!: string;
+  @IsDateString() occurredAt!: string;
 }

@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '../../generated/prisma/client.js';
 import { Roles } from '../../common/auth/decorators.js';
@@ -17,6 +18,7 @@ const uuid = () => new ParseUUIDPipe();
 // Baca: semua peran. Tulis: hanya owner (manajer hanya melihat, sesuai PRD Web).
 
 @ApiTags('Katalog') @ApiBearerAuth()
+@Idempotent()
 @Controller('categories')
 export class CategoriesController {
   constructor(private readonly s: CategoriesService) {}
@@ -28,6 +30,7 @@ export class CategoriesController {
 }
 
 @ApiTags('Katalog') @ApiBearerAuth()
+@Idempotent()
 @Controller('products')
 export class ProductsController {
   constructor(private readonly s: ProductsService) {}
@@ -61,6 +64,7 @@ export class ProductsController {
 }
 
 @ApiTags('Katalog') @ApiBearerAuth()
+@Idempotent()
 @Controller('modifier-groups')
 export class ModifierGroupsController {
   constructor(private readonly s: ModifiersService) {}

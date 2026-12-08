@@ -1,5 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Idempotent } from '@nestjs/idempotency';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { KEY_HEADER } from '../../common/idempotency/key-header.js';
 import { Role } from '../../generated/prisma/client.js';
 import { CurrentUser, Roles } from '../../common/auth/decorators.js';
 import type { AuthUser } from '../../common/auth/auth-user.js';
@@ -16,6 +18,7 @@ const uuid = () => new ParseUUIDPipe();
 // Baca: semua peran (dibatasi ke outlet yang ditugaskan). Master bahan & resep: owner. Stok masuk & opname: owner/manajer.
 
 @ApiTags('Inventori') @ApiBearerAuth()
+@Idempotent()
 @Controller('ingredients')
 export class IngredientsController {
   constructor(private readonly s: IngredientsService) {}
@@ -27,6 +30,7 @@ export class IngredientsController {
 }
 
 @ApiTags('Inventori') @ApiBearerAuth()
+@Idempotent()
 @Controller('products/:id/recipe')
 export class RecipeController {
   constructor(private readonly s: IngredientsService) {}
@@ -40,11 +44,12 @@ export class StocksController {
   constructor(private readonly s: StocksService) {}
   @Get('stocks') stocks(@CurrentUser() u: AuthUser, @Query() q: StockListQuery) { return this.s.list(u, q); }
   @Get('stock-movements') movements(@CurrentUser() u: AuthUser, @Query() q: MovementListQuery) { return this.s.movements(u, q); }
-  @Post('stock-ins') @Roles(Role.OWNER, Role.MANAGER)
+  @Post('stock-ins') @Idempotent({ required: true }) @ApiHeader(KEY_HEADER) @Roles(Role.OWNER, Role.MANAGER)
   stockIn(@CurrentUser() u: AuthUser, @Body() dto: CreateStockInDto) { return this.s.stockIn(u, dto); }
 }
 
 @ApiTags('Inventori') @ApiBearerAuth()
+@Idempotent()
 @Controller('stock-opnames')
 export class OpnamesController {
   constructor(private readonly s: OpnamesService) {}

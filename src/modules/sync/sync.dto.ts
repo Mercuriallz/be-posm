@@ -3,7 +3,7 @@ import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsUUID, Max, Min, ValidateNested,
 } from 'class-validator';
 
-export const EVENT_TYPES = ['shift.opened', 'shift.closed', 'cash.moved', 'order.completed'] as const;
+export const EVENT_TYPES = ['shift.opened', 'shift.closed', 'cash.moved', 'order.completed', 'order.refunded'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 export class PushEventDto {

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import { OrderStatus } from '../../generated/prisma/client.js';
 
 class PageQuery {
@@ -26,4 +26,14 @@ export class ShiftListQuery extends PageQuery {
   @IsOptional() @IsIn(['open', 'closed']) state?: 'open' | 'closed';
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
+}
+
+export class RefundDto {
+  /** Owner atau manajer yang menyetujui (boleh pengguna yang sedang login). */
+  @IsUUID() approverId!: string;
+  /** PIN penyetuju, 4-6 digit. */
+  @Matches(/^\d{4,6}$/, { message: 'PIN harus 4-6 digit angka' }) pin!: string;
+  @IsString() @IsNotEmpty() @MaxLength(300) reason!: string;
+  /** Shift yang sedang aktif saat uang dikembalikan; dipakai untuk menghitung kas yang seharusnya. */
+  @IsOptional() @IsUUID() shiftId?: string;
 }

@@ -1,4 +1,4 @@
-const REQUIRED = ['DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_VERIFICATION_SECRET'] as const;
+const REQUIRED = ['DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_VERIFICATION_SECRET', 'REDIS_URL'] as const;
 
 export function validateEnv(env: Record<string, unknown>) {
   const missing = REQUIRED.filter((k) => !env[k]);

@@ -14,6 +14,9 @@ class CapturingMessages extends MessageProvider {
     this.codes.set(target, code);
     return Promise.resolve();
   }
+  sendReceipt() {
+    return Promise.resolve();
+  }
 }
 
 describe('Fondasi: auth, tenant, outlet, staf', () => {

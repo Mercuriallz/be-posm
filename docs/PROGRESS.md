@@ -5,7 +5,7 @@
 > PRD lengkap ada di `docs/prd/`: `prd-mvp.md` (kode FR-xx), `prd-backend.md`, `prd-mobile.md`, `prd-web.md`.
 
 **Terakhir diperbarui:** 2026-12-08
-**Posisi saat ini:** Tahap 1-4 selesai dan di-push ke main. Berikutnya: Tahap 5 (Pembayaran & struk). Ringkasan alur ada di `docs/alur-sistem-pos.pdf`.
+**Posisi saat ini:** Tahap 1-4 selesai dan di-push ke main. Tahap 5 (Pembayaran & struk) selesai di backend, belum di-commit. Berikutnya: Tahap 6 (Laporan). Ringkasan alur ada di `docs/alur-sistem-pos.pdf`.
 
 ## Stack
 NestJS, Prisma, PostgreSQL (RLS multi-tenant), ESM (import relatif berakhiran `.js`), Vitest.
@@ -29,8 +29,8 @@ Konsekuensi: tidak ada `packages/api-client` dan `packages/shared` bersama. Clie
 | 2 | Katalog: kategori, produk, varian, modifier, harga/ketersediaan per outlet | Selesai | Upload gambar, pajak, impor produk belum dicek |
 | 3 | Sinkron & transaksi: perangkat, login PIN, bootstrap/pull/push, order tunai, shift & kas | Selesai | Kontrak di `docs/sync-contract.md` |
 | 4 | Inventori: bahan baku, resep, stock_movement, stok masuk, opname | Selesai | Lihat bagian Inventori di bawah |
-| 5 | Pembayaran & struk: QRIS + webhook, refund/void PIN manajer, struk WA/email | Belum | Berikutnya. Butuh BullMQ/Redis. Refund harus memakai `StockLedgerService` (tipe REFUND) |
-| 6 | Laporan: tabel agregat, dashboard, ekspor | Belum | |
+| 5 | Pembayaran & struk: QRIS + webhook, refund/void PIN manajer, struk WA/email | Selesai (backend) | Lihat bagian Pembayaran (Tahap 5). Gateway masih sandbox, pengirim pesan masih log, belum ada void & refund sebagian |
+| 6 | Laporan: tabel agregat, dashboard, ekspor | Belum | Berikutnya. Order REFUNDED harus dihitung sebagai pengurang (lihat `shifts.service.ts` sebagai contoh bruto vs neto) |
 | 7 | Langganan & admin | Belum | |
 | 8 | Pengerasan: audit log, rate limit, backup, monitoring | Belum | |
 
@@ -69,7 +69,31 @@ Kode di `src/modules/inventory`. Endpoint: `/ingredients`, `GET|PUT /products/:i
 - Hak akses: baca semua peran (dibatasi outlet); bahan & resep owner; stok masuk & opname owner/manajer.
 - Jumlah = NUMERIC(14,3), di JSON berupa number. Harga beli = integer rupiah per satuan dasar.
 - FR-44: ada flag `isLow` + filter `lowStock`; notifikasi push/WA belum ada.
-- **Belum:** resep per modifier, tipe WASTE (enum ada, endpoint belum), REFUND (Tahap 5), saldo stok di sync pull/bootstrap (PRD: informasi saja), `Idempotency-Key` pada stok masuk (belum ada di seluruh backend), tes unit (`npm test` tidak punya file spec).
+- **Belum:** resep per modifier, tipe WASTE (enum ada, endpoint belum), REFUND (Tahap 5), saldo stok di sync pull/bootstrap (PRD: informasi saja), tes unit (`npm test` tidak punya file spec).
+
+## Pembayaran & struk (Tahap 5)
+Detail kontrak di `docs/sync-contract.md` (bagian Pembayaran non-tunai, Refund, Struk digital). Kode: `src/modules/payments`, `src/modules/receipts`, `src/modules/sales/refunds.service.ts`.
+- **Refund penuh** (`POST /orders/:id/refund` + event sinkron `order.refunded`): PIN manajer, alasan wajib, order jadi `REFUNDED`, stok dibalik persis dari movement SALE lewat `StockLedgerService.restoreForRefund`. Tabel `refund` append-only (trigger DB). Refund serentak hanya berlaku sekali (klaim atomik pada baris order).
+- **QRIS**: `PaymentProvider` (adapter) + `SandboxPaymentProvider`. Tabel `qris_intent`. Webhook bertanda tangan HMAC (`PAYMENT_WEBHOOK_SECRET`), idempoten, tidak pernah menurunkan PAID dan menolak nominal beda. `order.completed` QRIS wajib `qrisIntentId` yang PAID, kalau tidak masuk karantina.
+- **Struk**: `POST /receipts/:orderId/send` lewat BullMQ (antrean `receipts`), `GET /r/:token` HTML publik (token HMAC tanpa simpanan, teks di-escape, CSP ketat).
+- **Ringkasan shift berubah**: `totalSales` kini bruto (order REFUNDED tetap dihitung di shift penjualannya); ada `refundCount`, `refundTotal`, `netSales`, `cash.refunds`; `cash.expected` mengurangi refund tunai di shift tempat refund dibayar. fe-pos/mobile perlu menyesuaikan tampilan.
+- Dependensi baru: `@nestjs/bullmq`, `bullmq`, `ioredis` (**ioredis harus dipasang eksplisit**, tanpa itu app menggantung saat start). `REDIS_URL` kini wajib di env. Redis lokal: `npm run db:up`.
+- **Belum / keputusan terbuka:**
+  - Gateway sungguhan (Midtrans/Xendit) belum dipilih; sandbox menolak menerbitkan QRIS di `NODE_ENV=production`.
+  - `MessageProvider.sendReceipt` hanya log; belum ada WhatsApp/email sungguhan.
+  - Owner tidak bisa punya PIN (`/staff/:id/reset-pin` menolak owner), jadi hanya manajer yang bisa menyetujui refund. Perlu keputusan: izinkan owner mengatur PIN sendiri.
+  - Void sebelum bayar (butuh open bill), refund sebagian, pengembalian dana QRIS otomatis lewat gateway.
+  - Pemrosesan webhook dilakukan inline (PRD menyebut job `process-payment-webhook`); cukup karena hanya satu UPDATE idempoten.
+  - fe-pos/mobile-pos belum memakai endpoint baru; jalankan `api:gen` ulang.
+
+## Idempotency-Key
+Kode: `src/common/idempotency/` (modul + `PostgresIdempotencyStore`), paket `@nestjs/idempotency`. Kontrak di `docs/sync-contract.md` (bagian Idempotency-Key).
+- Store di PostgreSQL (tabel `idempotency_key`, tanpa RLS karena scope tenant+user ada di dalam kunci), satu SQL atomik per operasi; lolos suite kontrak resmi `idempotencyStoreContract` (termasuk balapan serentak). Baris kedaluwarsa dibersihkan oportunistik tiap ~200 acquire. Jam = jam proses API.
+- Wajib di `stock-ins`, `refund`, `receipts/send`; opsional (`@Idempotent()` di kelas) di controller katalog, staf, outlet, perangkat, bahan/resep, opname. TTL replay 48 jam.
+- `AllExceptionsFilter` meneruskan kode `IDEMPOTENCY_*` apa adanya (kode stabil untuk klien).
+- CORS mengekspos `Idempotent-Replayed` dan `Retry-After`.
+- Antrean BullMQ punya prefix (`QUEUE_PREFIX`); tes e2e memakainya agar berkas tes paralel tidak saling mengambil job.
+- **Belum:** `auth/*` dan `shifts` (shift lewat sinkron) tidak memakai header ini; klien fe-pos/mobile belum mengirim header (wajib untuk 3 endpoint di atas, jalankan `api:gen` ulang).
 
 ## Menjalankan lokal dan data uji (dicoba 2026-12-08)
 - Backend: `npm run db:up` lalu `npm run start:dev` (port 3000). fe-pos: `npm run dev` (port 3001, `BACKEND_URL` di `.env.local`).
@@ -79,15 +103,17 @@ Kode di `src/modules/inventory`. Endpoint: `/ingredients`, `GET|PUT /products/:i
 - Belum diuji di HP: tampilan modifier wajib dan nilai negatif (Porsi Nasi: Tanpa Nasi -3.000), serta pengurangan stok dari order asli HP.
 
 ## Tes
-`test/*.e2e-spec.ts`: foundation, catalog, sync, inventory. Dijalankan 2026-12-08: 51 tes lulus (`npm run test:e2e`, butuh `npm run db:up`). `inventory` mencakup: saldo, kartu stok, stok masuk bersamaan, penjualan + kirim ulang, resep varian, stok minus, order ditolak tidak mengurangi stok, opname (selisih, kunci, finalisasi balapan), isolasi tenant.
+`test/*.e2e-spec.ts`: foundation, catalog, sync, inventory, payments. Dijalankan 2026-12-08: 96 tes lulus (`npm run test:e2e`, butuh `npm run db:up` untuk Postgres dan Redis). `payments` (18 tes) mencakup: refund (stok, kas shift, PIN salah, serentak, sinkron, resep berubah), QRIS (idempoten, webhook palsu/berulang/beda nominal, order QRIS diterima/ditolak), struk (antrean, token palsu, escape HTML). `inventory` mencakup: saldo, kartu stok, stok masuk bersamaan, penjualan + kirim ulang, resep varian, stok minus, order ditolak tidak mengurangi stok, opname (selisih, kunci, finalisasi balapan), isolasi tenant.
 
 ## Catatan keputusan dan penyimpangan dari PRD
 - Tiga repo terpisah (be-pos, fe-pos, mobile-pos), bukan monorepo; lihat bagian Struktur repo.
-- BullMQ/Redis belum dipasang; ditunda sampai Tahap 5.
-- Migrasi terakhir: `inventory` (20261208075139).
-- `openapi.json` sudah diperbarui untuk Tahap 4; fe-pos/mobile-pos perlu `api:gen` ulang.
+- BullMQ/Redis dipasang di Tahap 5 (hanya antrean struk untuk saat ini).
+- Migrasi terakhir: `idempotency` (20261209010000).
+- `openapi.json` sudah diperbarui untuk Tahap 5; fe-pos/mobile-pos perlu `api:gen` ulang.
 
 ## Log sesi
 - 2026-12-02: Sesi sebelumnya hilang; progress dipulihkan dari git. Dibuat file ini.
 - 2026-12-08: Tahap 4 Inventori dikerjakan (skema + migrasi + RLS, modul inventory, pengurangan stok di sync push, 13 tes e2e). Semua tes e2e lulus. Belum di-commit.
 - 2026-12-08: Data uji diperluas (katalog, modifier, bahan, pajak). Mobile dijalankan di HP (flavor dev) dan fe-pos di port 3001. Dibuat `docs/alur-sistem-pos.pdf`. Tahap 1-4 di-push ke main.
+- 2026-12-08: Tahap 5 dikerjakan: refund penuh + PIN manajer, QRIS (provider sandbox) + webhook, struk digital via BullMQ + halaman publik. 69 tes e2e lulus. Belum di-commit.
+- 2026-12-08: Idempotency-Key diterapkan (store Postgres, wajib di stock-ins/refund/receipts send, opsional di endpoint tulis lain). 96 tes e2e lulus. Belum di-commit.

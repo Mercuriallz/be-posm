@@ -25,7 +25,7 @@ describe('Inventori', () => {
     return body.data.find((r: { ingredientId: string }) => r.ingredientId === ingredientId) as { qty: number; isLow: boolean; isNegative: boolean };
   };
   const stockIn = (ingredientId: string, qty: number, unitCost = 100) =>
-    http.post('/api/v1/stock-ins').set(O()).send({ outletId, items: [{ ingredientId, qty, unitCost }] });
+    http.post('/api/v1/stock-ins').set('Idempotency-Key', randomUUID()).set(O()).send({ outletId, items: [{ ingredientId, qty, unitCost }] });
 
   /** Event order tunai tanpa diskon/pajak: total = unitPrice x qty. */
   const saleEvent = (productId: string, qty: number, variantId?: string) => {
@@ -114,11 +114,11 @@ describe('Inventori', () => {
 
     it('validasi: duplikat bahan, jumlah <= 0, bahan/outlet asing, kasir dilarang', async () => {
       const ing = await mkIngredient('Garam');
-      await http.post('/api/v1/stock-ins').set(O()).send({ outletId, items: [{ ingredientId: ing.id, qty: 1, unitCost: 1 }, { ingredientId: ing.id, qty: 1, unitCost: 1 }] }).expect(400);
+      await http.post('/api/v1/stock-ins').set('Idempotency-Key', randomUUID()).set(O()).send({ outletId, items: [{ ingredientId: ing.id, qty: 1, unitCost: 1 }, { ingredientId: ing.id, qty: 1, unitCost: 1 }] }).expect(400);
       await stockIn(ing.id, 0).expect(400);
       await stockIn(uuid(), 1).expect(400);
-      await http.post('/api/v1/stock-ins').set(auth(other.accessToken)).send({ outletId, items: [{ ingredientId: ing.id, qty: 1, unitCost: 1 }] }).expect(404);
-      await http.post('/api/v1/stock-ins').set(auth(cashierToken)).send({ outletId, items: [{ ingredientId: ing.id, qty: 1, unitCost: 1 }] }).expect(403);
+      await http.post('/api/v1/stock-ins').set('Idempotency-Key', randomUUID()).set(auth(other.accessToken)).send({ outletId, items: [{ ingredientId: ing.id, qty: 1, unitCost: 1 }] }).expect(404);
+      await http.post('/api/v1/stock-ins').set('Idempotency-Key', randomUUID()).set(auth(cashierToken)).send({ outletId, items: [{ ingredientId: ing.id, qty: 1, unitCost: 1 }] }).expect(403);
       expect((await stockOf(ing.id)).qty).toBe(0); // tidak ada yang tercatat
     });
 

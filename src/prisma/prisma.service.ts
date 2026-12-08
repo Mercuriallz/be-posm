@@ -32,6 +32,8 @@ const MODELS: Record<string, ModelCfg> = {
   StockOpname: { tenantField: 'tenantId', softDelete: true, versioned: true },
   // Append-only / log: tanpa soft delete dan tanpa version.
   Payment: { tenantField: 'tenantId', softDelete: false, versioned: false },
+  Refund: { tenantField: 'tenantId', softDelete: false, versioned: false },
+  QrisIntent: { tenantField: 'tenantId', softDelete: false, versioned: false },
   SyncEvent: { tenantField: 'tenantId', softDelete: false, versioned: false },
   Stock: { tenantField: 'tenantId', softDelete: false, versioned: false },
   StockMovement: { tenantField: 'tenantId', softDelete: false, versioned: false },

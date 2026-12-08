@@ -9,8 +9,13 @@ import { MessageProvider } from '../src/notify/message.provider.js';
 
 class CapturingMessages extends MessageProvider {
   codes = new Map<string, string>();
+  receipts: { channel: string; target: string; url: string; text: string; receiptNo: string }[] = [];
   sendOtp(target: string, code: string) {
     this.codes.set(target, code);
+    return Promise.resolve();
+  }
+  sendReceipt(channel: string, target: string, url: string, text: string, receiptNo: string) {
+    this.receipts.push({ channel, target, url, text, receiptNo });
     return Promise.resolve();
   }
 }
@@ -19,6 +24,7 @@ export const run = randomUUID().slice(0, 8);
 export const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 export async function createTestApp() {
+  process.env.QUEUE_PREFIX = `test-${run}`;
   const messages = new CapturingMessages();
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MessageProvider).useValue(messages)
@@ -41,5 +47,5 @@ export async function createTestApp() {
     return { email, accessToken: body.accessToken as string, refreshToken: body.refreshToken as string };
   }
 
-  return { app, http, registerTenant };
+  return { app, http, registerTenant, messages };
 }

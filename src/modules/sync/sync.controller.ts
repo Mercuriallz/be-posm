@@ -8,13 +8,13 @@ import { SyncPullService } from './sync-pull.service.js';
 import { SyncPushService } from './sync-push.service.js';
 import { SyncRejectedService } from './sync-rejected.service.js';
 import {
-  CashMovedPayload, OrderCompletedPayload, OrderItemPayload, OrderModifierPayload, OrderPaymentPayload, ShiftClosedPayload, ShiftOpenedPayload,
+  CashMovedPayload, OrderCompletedPayload, OrderItemPayload, OrderModifierPayload, OrderPaymentPayload, OrderRefundedPayload, ShiftClosedPayload, ShiftOpenedPayload,
 } from './events.dto.js';
 import { BootstrapResponseDto, PullResponseDto, PushResponseDto, RejectedPageDto } from './sync.response.dto.js';
 import { BootstrapQuery, PullQuery, PushDto, RejectedQuery } from './sync.dto.js';
 
 // Payload per `type` event push; skema ini dipublikasikan agar klien bisa membuat tipenya.
-@ApiExtraModels(ShiftOpenedPayload, ShiftClosedPayload, CashMovedPayload, OrderCompletedPayload, OrderItemPayload, OrderModifierPayload, OrderPaymentPayload)
+@ApiExtraModels(ShiftOpenedPayload, ShiftClosedPayload, CashMovedPayload, OrderCompletedPayload, OrderItemPayload, OrderModifierPayload, OrderPaymentPayload, OrderRefundedPayload)
 @ApiTags('Sync') @ApiBearerAuth()
 @Controller('sync')
 export class SyncController {

@@ -17,7 +17,7 @@ class OrderBaseDto {
   shiftId!: string | null;
   cashierId!: string;
   receiptNo!: string;
-  @ApiProperty({ enum: ['COMPLETED', 'VOIDED'] }) status!: string;
+  @ApiProperty({ enum: ['COMPLETED', 'VOIDED', 'REFUNDED'] }) status!: string;
   /** Bruto semua baris, sebelum diskon. */
   subtotal!: number;
   discountTotal!: number;
@@ -69,6 +69,10 @@ export class OrderItemDto {
 
 export class OrderPaymentDto {
   id!: string;
+  /** Nomor approval EDC / referensi manual. */
+  reference!: string | null;
+  /** QRIS: intent yang melunasi pembayaran ini. */
+  qrisIntentId!: string | null;
   @ApiProperty({ enum: PAYMENT_METHODS }) method!: string;
   /** Bagian yang menutup tagihan (tanpa kembalian). */
   amount!: number;
@@ -77,9 +81,27 @@ export class OrderPaymentDto {
   occurredAt!: string;
 }
 
+export class RefundResponseDto {
+  id!: string;
+  orderId!: string;
+  outletId!: string;
+  shiftId!: string | null;
+  requestedById!: string;
+  approvedById!: string;
+  reason!: string;
+  /** Sama dengan total order. */
+  amount!: number;
+  /** Bagian tunai dari laci (jumlah pembayaran CASH order asal). */
+  cashAmount!: number;
+  occurredAt!: string;
+  createdAt!: string;
+}
+
 export class OrderDetailDto extends OrderBaseDto {
   @ApiProperty({ type: [OrderItemDto] }) items!: OrderItemDto[];
   @ApiProperty({ type: [OrderPaymentDto] }) payments!: OrderPaymentDto[];
+  /** Ada bila order sudah di-refund. */
+  @ApiProperty({ type: RefundResponseDto, nullable: true }) refund!: RefundResponseDto | null;
 }
 
 export class ShiftDto {
@@ -127,7 +149,9 @@ export class ShiftCashDto {
   sales!: number;
   in!: number;
   out!: number;
-  /** opening + sales + in - out. */
+  /** Uang tunai yang dikembalikan lewat refund pada shift ini. */
+  refunds!: number;
+  /** opening + sales + in - out - refunds. */
   expected!: number;
   /** Uang yang dihitung kasir saat tutup; null = shift belum ditutup. */
   counted!: number | null;
@@ -137,8 +161,15 @@ export class ShiftCashDto {
 
 export class ShiftSummaryDto {
   @ApiProperty({ type: ShiftDto }) shift!: ShiftDto;
+  /** Order yang dibayar di shift ini, termasuk yang kemudian di-refund (kas tetap pernah masuk). */
   orderCount!: number;
+  /** Bruto: total semua order di shift ini, termasuk yang kemudian di-refund. */
   totalSales!: number;
+  /** Refund yang dibayarkan di shift ini (bisa untuk order shift lain). */
+  refundCount!: number;
+  refundTotal!: number;
+  /** totalSales - refundTotal. */
+  netSales!: number;
   discountTotal!: number;
   taxTotal!: number;
   serviceTotal!: number;

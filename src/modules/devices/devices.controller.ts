@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsUUID } from 'class-validator';
 import { Role } from '../../generated/prisma/client.js';
@@ -13,6 +14,7 @@ class DeviceListQuery {
 }
 
 @ApiTags('Devices') @ApiBearerAuth()
+@Idempotent()
 @Controller('devices')
 export class DevicesController {
   constructor(private readonly devices: DevicesService) {}
