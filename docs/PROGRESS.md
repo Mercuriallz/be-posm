@@ -5,7 +5,7 @@
 > PRD lengkap ada di `docs/prd/`: `prd-mvp.md` (kode FR-xx), `prd-backend.md`, `prd-mobile.md`, `prd-web.md`.
 
 **Terakhir diperbarui:** 2026-12-08
-**Posisi saat ini:** Tahap 1-4 selesai dan di-push ke main. Tahap 5 (Pembayaran & struk + Idempotency-Key) selesai di backend, mobile-pos, dan fe-pos; semuanya di-push ke main. Berikutnya: Tahap 6 (Laporan). Ringkasan alur ada di `docs/alur-sistem-pos.pdf`.
+**Posisi saat ini:** Tahap 1-4 selesai dan di-push ke main. Tahap 5 (Pembayaran & struk + Idempotency-Key) selesai di backend, mobile-pos, dan fe-pos; semuanya di-push ke main. Tahap 6 (Laporan) selesai di backend dan fe-pos (belum di-commit). Berikutnya: Tahap 7 (Langganan & admin). Ringkasan alur ada di `docs/alur-sistem-pos.pdf`.
 
 ## Stack
 NestJS, Prisma, PostgreSQL (RLS multi-tenant), ESM (import relatif berakhiran `.js`), Vitest.
@@ -30,7 +30,7 @@ Konsekuensi: tidak ada `packages/api-client` dan `packages/shared` bersama. Clie
 | 3 | Sinkron & transaksi: perangkat, login PIN, bootstrap/pull/push, order tunai, shift & kas | Selesai | Kontrak di `docs/sync-contract.md` |
 | 4 | Inventori: bahan baku, resep, stock_movement, stok masuk, opname | Selesai | Lihat bagian Inventori di bawah |
 | 5 | Pembayaran & struk: QRIS + webhook, refund/void PIN manajer, struk WA/email | Selesai (backend) | Lihat bagian Pembayaran (Tahap 5). Gateway masih sandbox, pengirim pesan masih log, belum ada void & refund sebagian |
-| 6 | Laporan: tabel agregat, dashboard, ekspor | Belum | Berikutnya. Order REFUNDED harus dihitung sebagai pengurang (lihat `shifts.service.ts` sebagai contoh bruto vs neto) |
+| 6 | Laporan: dashboard, laporan penjualan, refund, ekspor | Selesai (backend + fe-pos) | Lihat bagian Laporan. Tanpa tabel agregat (query langsung), ekspor baru CSV, laporan void/stok/shift belum |
 | 7 | Langganan & admin | Belum | |
 | 8 | Pengerasan: audit log, rate limit, backup, monitoring | Belum | |
 
@@ -92,6 +92,16 @@ Detail kontrak di `docs/sync-contract.md` (bagian Pembayaran non-tunai, Refund, 
   - Pemrosesan webhook dilakukan inline (PRD menyebut job `process-payment-webhook`); cukup karena hanya satu UPDATE idempoten.
   - fe-pos/mobile-pos belum memakai endpoint baru; jalankan `api:gen` ulang.
 
+## Laporan (Tahap 6)
+- Modul `src/modules/reports`, hanya OWNER/MANAGER (manajer dibatasi ke outletnya). Endpoint: `GET /reports/dashboard` (hari ini vs kemarin, produk terlaris, perbandingan outlet, penjualan per jam), `GET /reports/sales?from&to&groupBy=day|hour|product|category|cashier|payment&outletId`, `GET /reports/sales/export` (CSV), `GET /reports/refunds`.
+- Tanggal `from`/`to` = tanggal lokal outlet (YYYY-MM-DD, inklusif, maks. 366 hari). Hari dan jam mengikuti zona waktu tiap outlet (`AT TIME ZONE outlet.timezone`).
+- Definisi: penjualan bruto = order COMPLETED + REFUNDED (tanggal order); refund dikurangkan pada tanggal refund terjadi; neto = bruto - refund (sama dengan ringkasan shift). Laporan per produk/kategori/kasir/metode bayar hanya menghitung order COMPLETED (yang di-refund tidak ikut), jadi refund=0 di sana.
+- Penyimpangan dari PRD: tanpa tabel `daily_sales_summary`; semua dihitung langsung dari order/refund lewat raw SQL di `tenantTx` (RLS aktif) dengan indeks (tenant, outlet, occurred_at). Alasan: selalu konsisten dengan event sinkron yang telat, cukup cepat untuk skala UMKM. Bila nanti lambat, tambah agregat harian.
+- Ekspor: CSV titik-koma + BOM (terbuka benar di Excel Indonesia), sel teks yang diawali `= + - @` diberi tanda petik (anti formula injection). Excel/PDF asli dan ekspor lewat job BullMQ belum.
+- fe-pos: Beranda memuat ringkasan hari ini (neto, transaksi, rata-rata, perbandingan kemarin, grafik per jam, terlaris, outlet), halaman `/laporan` (preset/rentang kustom, outlet, 6 pengelompokan, grafik batang CSS, tabel refund, unduh CSV), menu Laporan di sidebar.
+- Belum: laporan void (fitur void belum ada), laporan stok/kartu stok di web (data sudah ada di endpoint inventori), laporan shift gabungan, laporan di mobile (memang tidak dibutuhkan), verifikasi visual halaman di browser.
+- Tes: `reports.e2e-spec.ts` (10): total, per hari (isi hari kosong), per jam, produk/kategori, kasir/metode, dashboard, refund, CSV, validasi + hak akses, isolasi tenant. Total 113 e2e; fe-pos 38 tes.
+
 ## Foto produk
 - Backend: `POST /products/:id/image` (multipart field `image`, OWNER) dan `DELETE /products/:id/image`. Memakai `@nestjs/storage` (disk `photos`); tipe file dideteksi dari byte (jpeg/png/webp), maks 5 MiB, kunci file UUID acak, URL publik. File lama dihapus saat diganti; file baru dihapus bila update produk gagal. `UpdateProductDto.imageUrl` tetap ada (boleh null).
 - Env: dev memakai disk lokal (`STORAGE_ROOT`, default `storage/`, di-gitignore) dan `APP_URL` untuk URL publik, disajikan di `/photos/:file`. Produksi: `STORAGE_DRIVER=s3` + `S3_PHOTOS_BUCKET` + `PHOTOS_CDN_URL` (+ `S3_REGION`, `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE`).
@@ -117,13 +127,13 @@ Kode: `src/common/idempotency/` (modul + `PostgresIdempotencyStore`), paket `@ne
 - Belum diuji di HP: tampilan modifier wajib dan nilai negatif (Porsi Nasi: Tanpa Nasi -3.000), serta pengurangan stok dari order asli HP.
 
 ## Tes
-`test/*.e2e-spec.ts`: foundation, catalog, sync, inventory, payments. Dijalankan 2026-12-08: 96 tes lulus (`npm run test:e2e`, butuh `npm run db:up` untuk Postgres dan Redis). `payments` (18 tes) mencakup: refund (stok, kas shift, PIN salah, serentak, sinkron, resep berubah), QRIS (idempoten, webhook palsu/berulang/beda nominal, order QRIS diterima/ditolak), struk (antrean, token palsu, escape HTML). `inventory` mencakup: saldo, kartu stok, stok masuk bersamaan, penjualan + kirim ulang, resep varian, stok minus, order ditolak tidak mengurangi stok, opname (selisih, kunci, finalisasi balapan), isolasi tenant.
+`test/*.e2e-spec.ts`: foundation, catalog, sync, inventory, payments, idempotency, product-images, reports. Dijalankan 2026-12-08: 113 tes lulus (`npm run test:e2e`, butuh `npm run db:up` untuk Postgres dan Redis). `payments` (18 tes) mencakup: refund (stok, kas shift, PIN salah, serentak, sinkron, resep berubah), QRIS (idempoten, webhook palsu/berulang/beda nominal, order QRIS diterima/ditolak), struk (antrean, token palsu, escape HTML). `inventory` mencakup: saldo, kartu stok, stok masuk bersamaan, penjualan + kirim ulang, resep varian, stok minus, order ditolak tidak mengurangi stok, opname (selisih, kunci, finalisasi balapan), isolasi tenant.
 
 ## Catatan keputusan dan penyimpangan dari PRD
 - Tiga repo terpisah (be-pos, fe-pos, mobile-pos), bukan monorepo; lihat bagian Struktur repo.
 - BullMQ/Redis dipasang di Tahap 5 (hanya antrean struk untuk saat ini).
 - Migrasi terakhir: `idempotency` (20261209010000).
-- `openapi.json` sudah diperbarui untuk Tahap 5; fe-pos/mobile-pos perlu `api:gen` ulang.
+- `openapi.json` sudah diperbarui sampai Tahap 6 (laporan); fe-pos sudah `api:gen`, mobile-pos belum perlu (tidak memakai laporan).
 
 ## Log sesi
 - 2026-12-02: Sesi sebelumnya hilang; progress dipulihkan dari git. Dibuat file ini.
@@ -136,3 +146,4 @@ Kode: `src/common/idempotency/` (modul + `PostgresIdempotencyStore`), paket `@ne
 - 2026-12-08: Redesign UI mobile-pos (tema, widget bersama, semua layar) + perbaikan tombol bawah tertimpa bar navigasi Android. 139 tes lulus. Belum di-commit.
 - 2026-12-08: Bug mobile: tombol back Android saat dialog Kas masuk terbuka memicu 'TextEditingController was used after being disposed' dan merusak header (cari + gear hilang). Penyebab: controller dibuang pemanggil begitu showDialog selesai, padahal dialog masih beranimasi tutup. Diperbaiki dengan dialog stateful yang memegang controllernya (kas masuk/keluar dan edit baris keranjang) + tes regresi `cash_movement_dialog_test`. 140 tes lulus; diulang di HP tanpa error. Belum di-commit.
 - 2026-12-08: Foto produk (backend upload via @nestjs/storage, fe-pos kartu foto, mobile grid dengan cache). 103 e2e / 34 fe / 140 mobile lulus. Belum di-commit.
+- 2026-12-08: Tahap 6 Laporan: backend (dashboard, penjualan 6 pengelompokan, refund, CSV; 10 tes e2e, total 113) dan fe-pos (dashboard di Beranda, halaman /laporan, 38 tes, build lulus). Belum di-commit.

@@ -2863,6 +2863,233 @@
         ]
       }
     },
+    "/api/v1/reports/dashboard": {
+      "get": {
+        "operationId": "ReportsController_dashboard",
+        "parameters": [
+          {
+            "name": "outletId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/reports/sales": {
+      "get": {
+        "operationId": "ReportsController_sales",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outletId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupBy",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "default": "day",
+              "type": "string",
+              "enum": [
+                "day",
+                "hour",
+                "product",
+                "category",
+                "cashier",
+                "payment"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReportDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/reports/sales/export": {
+      "get": {
+        "operationId": "ReportsController_exportSales",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outletId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupBy",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "default": "day",
+              "type": "string",
+              "enum": [
+                "day",
+                "hour",
+                "product",
+                "category",
+                "cashier",
+                "payment"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/reports/refunds": {
+      "get": {
+        "operationId": "ReportsController_refunds",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outletId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundReportDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
     "/api/v1/payments/qris": {
       "post": {
         "operationId": "PaymentsController_create",
@@ -5861,6 +6088,304 @@
           "discountTotal",
           "taxTotal",
           "serviceTotal"
+        ]
+      },
+      "DashboardDayDto": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "number"
+          },
+          "gross": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "net": {
+            "type": "number"
+          },
+          "averageOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "gross",
+          "refunds",
+          "net",
+          "averageOrder"
+        ]
+      },
+      "DashboardTopProductDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "productId",
+          "name",
+          "quantity",
+          "amount"
+        ]
+      },
+      "DashboardOutletDto": {
+        "type": "object",
+        "properties": {
+          "outletId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "net": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "outletId",
+          "name",
+          "orders",
+          "net"
+        ]
+      },
+      "SalesRowDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "net": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "orders",
+          "quantity",
+          "amount",
+          "refunds",
+          "net"
+        ]
+      },
+      "DashboardDto": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "$ref": "#/components/schemas/DashboardDayDto"
+          },
+          "yesterday": {
+            "$ref": "#/components/schemas/DashboardDayDto"
+          },
+          "topProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardTopProductDto"
+            }
+          },
+          "outlets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardOutletDto"
+            }
+          },
+          "hourly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesRowDto"
+            }
+          }
+        },
+        "required": [
+          "today",
+          "yesterday",
+          "topProducts",
+          "outlets",
+          "hourly"
+        ]
+      },
+      "SalesTotalsDto": {
+        "type": "object",
+        "properties": {
+          "orderCount": {
+            "type": "number"
+          },
+          "gross": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "tax": {
+            "type": "number"
+          },
+          "service": {
+            "type": "number"
+          },
+          "refundCount": {
+            "type": "number"
+          },
+          "refundTotal": {
+            "type": "number"
+          },
+          "net": {
+            "type": "number"
+          },
+          "averageOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orderCount",
+          "gross",
+          "discount",
+          "tax",
+          "service",
+          "refundCount",
+          "refundTotal",
+          "net",
+          "averageOrder"
+        ]
+      },
+      "SalesReportDto": {
+        "type": "object",
+        "properties": {
+          "groupBy": {
+            "type": "string",
+            "enum": [
+              "day",
+              "hour",
+              "product",
+              "category",
+              "cashier",
+              "payment"
+            ]
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SalesTotalsDto"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesRowDto"
+            }
+          }
+        },
+        "required": [
+          "groupBy",
+          "from",
+          "to",
+          "totals",
+          "rows"
+        ]
+      },
+      "RefundReportRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "receiptNo": {
+            "type": "string"
+          },
+          "outletName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "receiptNo",
+          "outletName",
+          "amount",
+          "reason",
+          "requestedBy",
+          "approvedBy",
+          "occurredAt"
+        ]
+      },
+      "RefundReportDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundReportRowDto"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "count",
+          "total",
+          "rows"
         ]
       },
       "CreateQrisDto": {

@@ -20,6 +20,7 @@ import { DevicesModule } from './modules/devices/devices.module.js';
 import { SyncModule } from './modules/sync/sync.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { SalesModule } from './modules/sales/sales.module.js';
+import { ReportsModule } from './modules/reports/reports.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
 import { AppIdempotencyModule } from './common/idempotency/idempotency.module.js';
 import { ReceiptsModule } from './modules/receipts/receipts.module.js';
@@ -68,6 +69,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     DevicesModule,
     SyncModule,
     SalesModule,
+    ReportsModule,
     InventoryModule,
     PaymentsModule,
     ReceiptsModule,
