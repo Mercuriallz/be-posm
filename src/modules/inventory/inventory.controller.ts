@@ -10,7 +10,7 @@ import { StocksService } from './stocks.service.js';
 import { OpnamesService } from './opnames.service.js';
 import {
   CreateIngredientDto, CreateOpnameDto, CreateStockInDto, IngredientListQuery, MovementListQuery, OpnameListQuery,
-  SetRecipeDto, StockListQuery, UpdateIngredientDto, UpdateOpnameDto,
+  ProductStatusQuery, SetRecipeDto, StockListQuery, UpdateIngredientDto, UpdateOpnameDto,
 } from './inventory.dto.js';
 
 const uuid = () => new ParseUUIDPipe();
@@ -43,6 +43,9 @@ export class RecipeController {
 export class StocksController {
   constructor(private readonly s: StocksService) {}
   @Get('stocks') stocks(@CurrentUser() u: AuthUser, @Query() q: StockListQuery) { return this.s.list(u, q); }
+  @Get('stocks/product-status') productStatus(@CurrentUser() u: AuthUser, @Query() q: ProductStatusQuery) {
+    return this.s.productStatus(u, q.outletId);
+  }
   @Get('stock-movements') movements(@CurrentUser() u: AuthUser, @Query() q: MovementListQuery) { return this.s.movements(u, q); }
   @Post('stock-ins') @Idempotent({ required: true }) @ApiHeader(KEY_HEADER) @Roles(Role.OWNER, Role.MANAGER)
   stockIn(@CurrentUser() u: AuthUser, @Body() dto: CreateStockInDto) { return this.s.stockIn(u, dto); }

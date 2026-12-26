@@ -259,4 +259,43 @@ describe('Inventori', () => {
       await http.post(`/api/v1/stock-opnames/${d.id}/finalize`).set(auth(other.accessToken)).expect(404);
     });
   });
+
+  describe('status produk & tandai habis', () => {
+    const statusOf = async (productId: string) =>
+      ((await http.get('/api/v1/stocks/product-status').query({ outletId }).set(auth(cashierToken)).expect(200)).body.data as
+        { productId: string; variantId: string | null; status: string }[]).filter((r) => r.productId === productId);
+
+    it('OUT bila tidak cukup 1 porsi, LOW di batas minimum; bahan tanpa catatan stok diabaikan', async () => {
+      const ing = await mkIngredient('Sirup', { minStock: 50 });
+      const p = await mkProduct('Es Sirup');
+      await http.put(`/api/v1/products/${p.id}/recipe`).set(O()).send({ items: [{ ingredientId: ing.id, qty: 30 }] }).expect(200);
+      expect(await statusOf(p.id)).toEqual([]);
+
+      await stockIn(ing.id, 100).expect(201);
+      expect(await statusOf(p.id)).toEqual([]);
+      await push([saleEvent(p.id, 2).event]).expect(200); // sisa 40
+      expect(await statusOf(p.id)).toEqual([{ productId: p.id, variantId: null, status: 'LOW' }]);
+      await push([saleEvent(p.id, 1).event]).expect(200); // sisa 10
+      expect(await statusOf(p.id)).toEqual([{ productId: p.id, variantId: null, status: 'OUT' }]);
+      await http.get('/api/v1/stocks/product-status').query({ outletId }).set(auth(other.accessToken)).expect(404);
+    });
+
+    it('kasir menandai habis lalu mengaktifkan lagi; harga outlet tetap, perubahan ikut di pull', async () => {
+      const p = await mkProduct('Donat');
+      await http.put(`/api/v1/products/${p.id}/outlet-prices`).set(O()).send({ prices: [{ outletId, price: 12000 }] }).expect(200);
+      const cursor = (await http.get('/api/v1/sync/bootstrap').query({ outletId }).set(auth(cashierToken)).expect(200)).body.cursor;
+      const set = (isAvailable: boolean) =>
+        http.put(`/api/v1/products/${p.id}/availability`).set(auth(cashierToken)).send({ outletId, isAvailable });
+
+      expect((await set(false).expect(200)).body).toMatchObject({ isAvailable: false, price: 12000 });
+      expect((await set(true).expect(200)).body).toMatchObject({ isAvailable: true, price: 12000 });
+      await http.put(`/api/v1/products/${p.id}/availability`).set(auth(other.accessToken)).send({ outletId, isAvailable: false }).expect(404);
+      await http.put(`/api/v1/products/${p.id}/availability`).set(auth(cashierToken)).send({ outletId: uuid(), isAvailable: false }).expect(403);
+
+      // Owner mengosongkan daftar di web: perangkat harus menerima penghapusannya.
+      await http.put(`/api/v1/products/${p.id}/outlet-prices`).set(O()).send({ prices: [] }).expect(200);
+      const { body } = await http.get('/api/v1/sync/pull').query({ outletId, cursor }).set(auth(cashierToken)).expect(200);
+      expect(body.changes.some((c: { entity: string; op: string }) => c.entity === 'outletPrice' && c.op === 'delete')).toBe(true);
+    });
+  });
 });

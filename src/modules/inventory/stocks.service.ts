@@ -60,6 +60,56 @@ export class StocksService {
     };
   }
 
+  /**
+   * Status stok per produk untuk label di kasir, dihitung dari resep + saldo outlet. Hanya yang bermasalah:
+   * OUT = ada bahan yang tidak cukup untuk 1 porsi, LOW = ada bahan di batas minimum. Bahan yang belum pernah
+   * punya catatan stok di outlet ini diabaikan (belum dipantau). `variantId: null` = ringkasan untuk produk.
+   */
+  async productStatus(user: AuthUser, outletId: string) {
+    await this.assertOutlet(user, outletId);
+    const [recipe, stocks, variants] = await Promise.all([
+      this.prisma.db.recipeItem.findMany({
+        where: { ingredient: { deletedAt: null } },
+        select: { productId: true, variantId: true, ingredientId: true, qty: true, ingredient: { select: { minStock: true } } },
+      }),
+      this.prisma.db.stock.findMany({ where: { outletId }, select: { ingredientId: true, qty: true } }),
+      this.prisma.db.variant.findMany({ where: { isActive: true }, select: { id: true, productId: true } }),
+    ]);
+    const balance = new Map(stocks.map((s) => [s.ingredientId, new Prisma.Decimal(s.qty)]));
+    const rank = (lines: typeof recipe) => {
+      let worst = 0;
+      for (const l of lines) {
+        const qty = balance.get(l.ingredientId);
+        if (!qty) continue;
+        if (qty.lt(l.qty)) return 2;
+        const min = new Prisma.Decimal(l.ingredient.minStock);
+        if (min.gt(0) && qty.lte(min)) worst = 1;
+      }
+      return worst;
+    };
+
+    const data: { productId: string; variantId: string | null; status: 'OUT' | 'LOW' }[] = [];
+    const add = (productId: string, variantId: string | null, level: number) => {
+      if (level) data.push({ productId, variantId, status: level === 2 ? 'OUT' : 'LOW' });
+    };
+    for (const productId of new Set(recipe.map((r) => r.productId))) {
+      const own = recipe.filter((r) => r.productId === productId);
+      const general = own.filter((r) => r.variantId === null);
+      const levels = variants
+        .filter((v) => v.productId === productId)
+        .map((v) => {
+          const specific = own.filter((r) => r.variantId === v.id);
+          const level = rank(specific.length ? specific : general);
+          add(productId, v.id, level);
+          return level;
+        });
+      if (!levels.length) add(productId, null, rank(general));
+      // Produk bervarian: "habis" hanya bila semua varian habis; sebagian bermasalah = menipis.
+      else add(productId, null, levels.every((l) => l === 2) ? 2 : levels.some((l) => l > 0) ? 1 : 0);
+    }
+    return { data };
+  }
+
   /** Kartu stok: riwayat pergerakan, terbaru dulu (id UUID v7 berurutan waktu pencatatan). */
   async movements(user: AuthUser, q: MovementListQuery) {
     await this.assertOutlet(user, q.outletId);

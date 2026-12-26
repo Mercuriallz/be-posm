@@ -92,6 +92,11 @@ export class OutletPriceDto {
   @IsOptional() @Money() price?: number;
   @IsOptional() @IsBoolean() isAvailable?: boolean;
 }
+export class SetAvailabilityDto {
+  @IsUUID() outletId!: string;
+  @IsBoolean() isAvailable!: boolean;
+}
+
 export class SetOutletPricesDto {
   @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => OutletPriceDto)
   prices!: OutletPriceDto[];

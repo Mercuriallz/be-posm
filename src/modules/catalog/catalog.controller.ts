@@ -1,15 +1,16 @@
+import type { AuthUser } from '../../common/auth/auth-user.js';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { Idempotent } from '@nestjs/idempotency';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '../../generated/prisma/client.js';
-import { Roles } from '../../common/auth/decorators.js';
+import { CurrentUser, Roles } from '../../common/auth/decorators.js';
 import { CursorQuery } from '../../common/pagination.js';
 import { CategoriesService } from './categories.service.js';
 import { ModifiersService } from './modifiers.service.js';
 import { ProductsService } from './products.service.js';
 import {
   CreateCategoryDto, CreateModifierGroupDto, CreateProductDto, CreateVariantDto, ModifierOptionInput, ProductListQuery,
-  SetOutletPricesDto, SetProductModifierGroupsDto, UpdateCategoryDto, UpdateModifierGroupDto, UpdateModifierOptionDto,
+  SetAvailabilityDto, SetOutletPricesDto, SetProductModifierGroupsDto, UpdateCategoryDto, UpdateModifierGroupDto, UpdateModifierOptionDto,
   UpdateProductDto, UpdateVariantDto,
 } from './catalog.dto.js';
 
@@ -56,6 +57,11 @@ export class ProductsController {
   @Put(':id/modifier-groups') @Roles(Role.OWNER)
   setGroups(@Param('id', uuid()) id: string, @Body() dto: SetProductModifierGroupsDto) {
     return this.s.setModifierGroups(id, dto.groupIds);
+  }
+  // Semua peran, termasuk kasir: dibatasi ke outlet tugasnya di service.
+  @Put(':id/availability')
+  setAvailability(@CurrentUser() u: AuthUser, @Param('id', uuid()) id: string, @Body() dto: SetAvailabilityDto) {
+    return this.s.setAvailability(u, id, dto.outletId, dto.isAvailable);
   }
   @Put(':id/outlet-prices') @Roles(Role.OWNER)
   setPrices(@Param('id', uuid()) id: string, @Body() dto: SetOutletPricesDto) {

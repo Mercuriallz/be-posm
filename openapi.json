@@ -1191,6 +1191,44 @@
         ]
       }
     },
+    "/api/v1/products/{id}/availability": {
+      "put": {
+        "operationId": "ProductsController_setAvailability",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAvailabilityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Katalog"
+        ]
+      }
+    },
     "/api/v1/products/{id}/outlet-prices": {
       "put": {
         "operationId": "ProductsController_setPrices",
@@ -2196,6 +2234,35 @@
           {
             "name": "cursor",
             "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Inventori"
+        ]
+      }
+    },
+    "/api/v1/stocks/product-status": {
+      "get": {
+        "operationId": "StocksController_productStatus",
+        "parameters": [
+          {
+            "name": "outletId",
+            "required": true,
             "in": "query",
             "schema": {
               "format": "uuid",
@@ -3872,6 +3939,22 @@
         },
         "required": [
           "groupIds"
+        ]
+      },
+      "SetAvailabilityDto": {
+        "type": "object",
+        "properties": {
+          "outletId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "outletId",
+          "isAvailable"
         ]
       },
       "OutletPriceDto": {

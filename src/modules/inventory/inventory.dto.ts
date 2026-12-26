@@ -68,6 +68,10 @@ export class StockListQuery extends PageQuery {
   @IsOptional() @Transform(toBool) @IsBoolean() negative?: boolean;
 }
 
+export class ProductStatusQuery {
+  @IsUUID() outletId!: string;
+}
+
 export class MovementListQuery extends PageQuery {
   @IsUUID() outletId!: string;
   @IsOptional() @IsUUID() ingredientId?: string;

@@ -1,3 +1,5 @@
+import { assertOutletAccess } from '../../common/auth/outlet-access.js';
+import type { AuthUser } from '../../common/auth/auth-user.js';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -184,7 +186,8 @@ export class ProductsService {
       }
     }
     await this.prisma.tenantTx(async (tx) => {
-      await tx.outletPrice.deleteMany({ where: { productId } });
+      // Hapus lunak (bukan deleteMany) supaya perangkat menerima tombstone lewat /sync/pull.
+      await tx.outletPrice.updateMany({ where: { productId }, data: { deletedAt: new Date() } });
       if (rows.length) {
         await tx.outletPrice.createMany({
           data: rows.map((r) => ({
@@ -195,6 +198,28 @@ export class ProductsService {
       }
     });
     return this.get(productId);
+  }
+
+  /**
+   * "Tandai habis" / "tersedia lagi" dari kasir: hanya mengubah ketersediaan produk (semua varian) di satu outlet,
+   * harga khusus outlet tetap. Mengembalikan barisnya supaya perangkat bisa langsung menerapkan.
+   */
+  async setAvailability(user: AuthUser, productId: string, outletId: string, isAvailable: boolean) {
+    assertOutletAccess(user, outletId);
+    await this.get(productId);
+    if (!(await this.prisma.db.outlet.count({ where: { id: outletId } }))) {
+      throw AppException.notFound('Outlet tidak ditemukan');
+    }
+    const row = await this.prisma.tenantTx(async (tx) => {
+      const found = await tx.outletPrice.findFirst({ where: { productId, outletId, variantId: null } });
+      return found
+        ? tx.outletPrice.update({ where: { id: found.id }, data: { isAvailable } })
+        : tx.outletPrice.create({ data: { productId, outletId, variantId: null, price: null, isAvailable } as any });
+    });
+    return {
+      id: row.id, outletId, productId, variantId: null, price: row.price == null ? null : Number(row.price),
+      isAvailable: row.isAvailable, version: row.version,
+    };
   }
 
   // ---- helper
