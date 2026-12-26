@@ -4,8 +4,8 @@
 > Rujukan rencana: PRD Backend bagian "Rencana kerja" (8 tahap).
 > PRD lengkap ada di `docs/prd/`: `prd-mvp.md` (kode FR-xx), `prd-backend.md`, `prd-mobile.md`, `prd-web.md`.
 
-**Terakhir diperbarui:** 2026-12-08
-**Posisi saat ini:** Tahap 1-4 selesai dan di-push ke main. Tahap 5 (Pembayaran & struk + Idempotency-Key) selesai di backend, mobile-pos, dan fe-pos; semuanya di-push ke main. Tahap 6 (Laporan) selesai di backend dan fe-pos (belum di-commit). Berikutnya: Tahap 7 (Langganan & admin). Ringkasan alur ada di `docs/alur-sistem-pos.pdf`.
+**Terakhir diperbarui:** 2026-12-26
+**Posisi saat ini:** Tahap 1-4 selesai dan di-push ke main. Tahap 5 (Pembayaran & struk + Idempotency-Key) selesai di backend, mobile-pos, dan fe-pos; semuanya di-push ke main. Tahap 6 (Laporan) selesai di backend dan fe-pos, sudah di-push (be-pos `47f56e0`, fe-pos `aca2a1c`); mobile-pos bersih dan sama dengan origin (`58da622`). Berikutnya: Tahap 7 (Langganan & admin). Ringkasan alur ada di `docs/alur-sistem-pos.pdf`.
 
 ## Stack
 NestJS, Prisma, PostgreSQL (RLS multi-tenant), ESM (import relatif berakhiran `.js`), Vitest.
@@ -147,3 +147,4 @@ Kode: `src/common/idempotency/` (modul + `PostgresIdempotencyStore`), paket `@ne
 - 2026-12-08: Bug mobile: tombol back Android saat dialog Kas masuk terbuka memicu 'TextEditingController was used after being disposed' dan merusak header (cari + gear hilang). Penyebab: controller dibuang pemanggil begitu showDialog selesai, padahal dialog masih beranimasi tutup. Diperbaiki dengan dialog stateful yang memegang controllernya (kas masuk/keluar dan edit baris keranjang) + tes regresi `cash_movement_dialog_test`. 140 tes lulus; diulang di HP tanpa error. Belum di-commit.
 - 2026-12-08: Foto produk (backend upload via @nestjs/storage, fe-pos kartu foto, mobile grid dengan cache). 103 e2e / 34 fe / 140 mobile lulus. Belum di-commit.
 - 2026-12-08: Tahap 6 Laporan: backend (dashboard, penjualan 6 pengelompokan, refund, CSV; 10 tes e2e, total 113) dan fe-pos (dashboard di Beranda, halaman /laporan, 38 tes, build lulus). Belum di-commit.
+- 2026-12-26: Tahap 6 di-commit dan di-push (be-pos `47f56e0`, fe-pos `aca2a1c`). Catatan "belum di-commit" pada redesign mobile, perbaikan dialog, dan foto produk sudah usang: semuanya sudah di-push (mobile `232f773`, `58da622`; be/fe `f117c98`, `fb799d9`). Backend dan fe-pos dijalankan lokal (perlu Docker aktif). Halaman `/laporan` belum dilihat di browser. Berikutnya: verifikasi visual Laporan, lalu Tahap 7.
